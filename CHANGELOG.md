@@ -17,6 +17,21 @@
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
 
+## 4.7.0-build.10（2026-11-30，**新增 OPDS 2.0 流式阅读服务端**，纯后端，可页内热更 / 完整包）
+
+主题：主仓库正式加入 OPDS 2.0（`application/opds+json`）服务端能力，与原有 OPDS 1.2（`/opds`）并存。
+
+- 新增 `webserver/handlers/opds2.py`：`/opds2` 提供目录 / 导航 / 分类 / 分组 / 搜索 feed；
+  publication 携带 EPUB / PDF / TXT 获取链接、封面缩略图，以及 `preview` / `read-in-browser`
+  流式阅读入口（指向 `/readerx/open?bookId=<id>&format=epub`）。
+- `webserver/handlers/__init__.py` 注册 `/opds2` 路由；复用现有 `OpdsHandler` 的鉴权、
+  `REQUIRE_LOGIN`、`ENABLE_OPDS_SERVICE`、版权下架拦截、独本书过滤与分页，不新增安全口子。
+- `update/manifest.json` 升级到 `4.7.0-build.10`（base `4.7.0-build.09`，`hotfixable=true`），
+  站点「版本与更新」页可一键热更；完整开发包 / 镜像包亦同步该修订。
+- 热更包另存于 `opds2-hotfix/`，供不升级整包时手动执行。
+
+验收：`GET /opds2` 返回 `application/opds+json`（未登录时 401 Basic 挑战属正常）。
+
 ## 4.7.0-build.09（2026-11-19，**清理遗留读者组文案 + 跟随上游 4.7.0 后续修复 + 移动端卡片列表**，含前端产物，须重建镜像）
 
 主题：三件事一次到位——① 清掉设置页里上游早已没有的「读者组」遗留叙事文案；
