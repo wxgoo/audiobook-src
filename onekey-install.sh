@@ -15,8 +15,9 @@
 #       若 deploy-stack.old 已存在，轮转为带时间戳的目录，不删你任何东西）
 #   3/5 解压新的 deploy-stack.tar.gz
 #   4/5 导入两个离线镜像（按【包内容 sha256】判断，不看 tag：
-#       历次修复共用同一个 .09 tag，光看 tag 会把旧的带 bug 镜像当成最新而跳过；
-#       现在换了包就强制 load，同一包重复跑才跳过。load 是幂等的，不会堆积层。）
+#       历次修复共用同一个 tag，光看 tag 会把旧的带 bug 镜像当成最新而跳过；
+#       .10 起 tag 也升到 build.10-full-autosplit；换了包就强制 load，
+#       同一包重复跑才跳过。load 是幂等的，不会堆积层。）
 #   5/5 进入新目录调用 install.sh；它会自动从 deploy-stack.old/.env 继承 key/token
 #
 # 全新安装也能用：没有老 deploy-stack 时就跳过改名，照常提示输入 key。
@@ -27,7 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STACK="$SCRIPT_DIR/deploy-stack"
 OLD_STACK="$SCRIPT_DIR/deploy-stack.old"
 DEPLOY_TAR="deploy-stack.tar.gz"
-MYBOOKS_TAR="mybooks-image-4.7.0-build.09-full-autosplit.tar.gz"
+MYBOOKS_TAR="mybooks-image-4.7.0-build.10-full-autosplit.tar.gz"
 MYNEXUS_TAR="mynexus-image-latest.tar.gz"
 
 log()  { printf '%s\n' "$*"; }
@@ -45,14 +46,22 @@ done
 ok "docker 可用，三个安装包就位"
 
 # ---------- 1/5 校验 ----------
+# 兼容两种 .sha256 格式：『哈希  文件名』或『哈希  绝对路径』——只比对第一列哈希值，
+# 不按文件名逐字解析（早前有一版 .sha256 里嵌的是打包机的绝对路径，在 NAS 上按名
+# 解析必然 FAILED open or read，把传输完好的包误判成损坏）。
 step "1/5 校验安装包完整性"
 for f in "$DEPLOY_TAR" "$MYBOOKS_TAR" "$MYNEXUS_TAR"; do
-  if [ -f "$SCRIPT_DIR/$f.sha256" ]; then
-    (cd "$SCRIPT_DIR" && sha256sum -c "$f.sha256") >/dev/null 2>&1 \
-      && ok "$f 校验通过" \
-      || die "$f 校验失败——文件可能在传输中损坏，请重新拷贝后再跑。"
-  else
+  pkg="$SCRIPT_DIR/$f"
+  if [ ! -f "$SCRIPT_DIR/$f.sha256" ]; then
     warn "$f.sha256 不存在，跳过（建议连同校验文件一起拷贝）"
+    continue
+  fi
+  expect="$(awk 'NR==1{print $1}' "$SCRIPT_DIR/$f.sha256")"
+  actual="$(sha256sum "$pkg" | awk '{print $1}')"
+  if [ -n "$expect" ] && [ "$expect" = "$actual" ]; then
+    ok "$f 校验通过"
+  else
+    die "$f 校验失败——实测 sha ${actual:-缺失} 与校验文件记录 ${expect:-缺失} 不符，文件可能在传输中损坏；请把 .tar.gz 和 .sha256 两个文件一起重新拷贝（必须来自同一次交付），再重跑。"
   fi
 done
 
@@ -78,7 +87,7 @@ tar -xzf "$SCRIPT_DIR/$DEPLOY_TAR" -C "$SCRIPT_DIR"
 ok "新的 deploy-stack/ 已就位"
 
 # ---------- 4/5 导入镜像 ----------
-# 关键：不能只看 tag。历次修复都沿用同一个 .09 tag，仅镜像 ID 变了，
+# 关键：不能只看 tag。历次修复可能沿用同一个 tag，仅镜像 ID 变了，
 # 若"本机 Docker 有 tag 就跳过"，旧的带 bug 镜像会骗过检查，新修复根本没 load 进去。
 # 判断依据改为【包内容 sha256】：本机 Docker 有 tag 且该包确实导入过（标记一致）才跳过；
 # 换了新包（哪怕同 tag）sha 变化 → 强制重新 load。docker load 本身是幂等的，
