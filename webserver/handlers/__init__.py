@@ -8,6 +8,7 @@ def routes():
     from . import meta
     from . import static_files
     from . import opds
+    from . import opds2          # [OPDS2] 新增：OPDS 2.0 (application/opds+json) 服务端
     from . import admin
     from . import scan
     from . import assistant
@@ -27,6 +28,7 @@ def routes():
     routes += barcode.routes()
     routes += scan.routes()
     routes += opds.routes()
+    routes += opds2.routes()      # [OPDS2] 新增；与 1.2 的 /opds 并存，互不干扰
     routes += book.routes()
     routes += user.routes()
     routes += meta.routes()
