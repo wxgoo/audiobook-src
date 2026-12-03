@@ -7,7 +7,8 @@
 # 前置：nginx 转发已修好（访问 /opds2/ 返回 404 而非前端首页即表示已修好）
 # 本脚本：备份 → 写入两个 .py → 语法检查(尽力而为) → 重启 tornado → 自检。
 # 语法检查不会因容器缺少 python 而回滚已装好的文件；不动数据卷、不重建容器。
-# 兼容：python3 / python / 绝对路径解释器，supervisorctl 不可用时自动重启容器。
+# 兼容：python3 / python / 绝对路径解释器；supervisor 进程全名为 mybooks:tornado，
+#       找不到时才兜底重启整个容器（旧手册 check-reader.sh 已记录短名陷阱）。
 # ============================================================================
 set -euo pipefail
 
@@ -441,21 +442,38 @@ else
 fi
 
 step "4/5 重启 tornado"
-if docker exec "$CONTAINER" supervisorctl restart tornado 2>/dev/null; then
-  ok "tornado 已重启"
+# conf/supervisor/mybooks.conf 里是 [group:mybooks] programs=tornado,...，
+# 所以进程全名是「组名:进程名」= mybooks:tornado。只写 tornado 会报
+# "ERROR (no such process)"（旧手册 scripts/check-reader.sh 第 79 行已记录此坑）。
+SVC=""
+for n in "mybooks:tornado" "tornado"; do
+  if docker exec "$CONTAINER" supervisorctl status "$n" 2>/dev/null | grep -qE 'RUNNING|STOPPED|STARTING|BACKOFF|FATAL|EXITED'; then
+    SVC="$n"; break
+  fi
+done
+if [ -n "$SVC" ]; then
+  if docker exec "$CONTAINER" supervisorctl restart "$SVC" 2>/dev/null; then
+    ok "tornado 已重启（$SVC）"
+  else
+    warn "supervisorctl restart $SVC 失败，兜底重启整个容器"
+    docker restart "$CONTAINER" >/dev/null
+    ok "容器已重启"
+  fi
 else
-  warn "supervisorctl 不可用或服务名不匹配，改为重启整个容器"
+  warn "supervisorctl 里找不到 tornado 进程，兜底重启整个容器"
   docker restart "$CONTAINER" >/dev/null
   ok "容器已重启"
 fi
 
 step "5/5 自检"
 CODE="000"
-for i in 1 2 3 4 5; do
+for i in 1 2 3 4 5 6 7 8; do
   sleep 3
-  CODE="$(docker exec "$CONTAINER" sh -c "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/opds2/ 2>/dev/null || echo 000" 2>/dev/null || echo 000)"
+  CODE="$(docker exec "$CONTAINER" sh -c "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/opds2/ 2>/dev/null" 2>/dev/null || true)"
+  [ -z "$CODE" ] && CODE="000"
+  CODE="$(printf '%s' "$CODE" | tr -d '[:space:]' | cut -c1-3)"
   case "$CODE" in 200|401) break ;; esac
-  [ "$i" -lt 5 ] && warn "第 $i 次自检返回 $CODE，继续等待服务起来..."
+  [ "$i" -lt 8 ] && warn "第 $i 次自检返回 $CODE，继续等待服务起来..."
 done
 case "$CODE" in
   200|401) ok "容器内 /opds2/ 返回 $CODE —— OPDS 2.0 已就绪" ;;
@@ -464,4 +482,4 @@ esac
 
 echo
 ok "完成。刷新 https://annybook.synology.me:88/opds2/ 应弹出登录框或显示 OPDS JSON。"
-log "回滚：docker exec $CONTAINER sh -c \"cp '$HANDLERS/__init__.py.bak-opds2-$STAMP' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'\" && docker exec $CONTAINER supervisorctl restart tornado"
+log "回滚：docker exec $CONTAINER sh -c \"cp '$HANDLERS/__init__.py.bak-opds2-$STAMP' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'\" && docker exec $CONTAINER supervisorctl restart mybooks:tornado"
