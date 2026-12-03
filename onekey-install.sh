@@ -28,7 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STACK="$SCRIPT_DIR/deploy-stack"
 OLD_STACK="$SCRIPT_DIR/deploy-stack.old"
 DEPLOY_TAR="deploy-stack.tar.gz"
-MYBOOKS_TAR="mybooks-image-4.7.0-build.10-full-autosplit.tar.gz"
+MYBOOKS_TAR="mybooks-image-4.7.0-build.11-full-autosplit.tar.gz"
 MYNEXUS_TAR="mynexus-image-latest.tar.gz"
 
 log()  { printf '%s\n' "$*"; }
