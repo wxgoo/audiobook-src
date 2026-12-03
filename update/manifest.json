@@ -10,7 +10,9 @@
     "publication 提供 EPUB/PDF/TXT 获取链接与 preview/read-in-browser 流式阅读入口",
     "webserver/handlers/__init__.py 注册 /opds2 路由，与现有 /opds 1.2 并存互不影响",
     "复用现有鉴权/门禁/版权下架拦截/分页逻辑，不新增安全口子",
-    "可在「版本与更新」页一键热更，服务重启后生效；无需重打镜像"
+    "可在「版本与更新」页一键热更，服务重启后生效；无需重打镜像",
+    "2026-12-03 修复：nginx 转发规则加入 /opds2，解决 /opds2 被回退到前端首页（fix-opds2-nginx.sh）",
+    "2026-12-03 修复：/opds-readme 说明页同时展示 OPDS 2.0（推荐）与 1.2（兼容）（update-opds-readme.sh）"
   ],
   "requires_dist": false,
   "hotfixable": true,
@@ -43,7 +45,9 @@
       "opds2-hotfix/更新说明.md",
       "opds2-hotfix/checksums.sha256",
       "opds2-hotfix/payload/opds2.py",
-      "opds2-hotfix/payload/handlers__init__.py"
+      "opds2-hotfix/payload/handlers__init__.py",
+      "fix-opds2-nginx.sh",
+      "update-opds-readme.sh"
     ],
     "ignored": []
   },
