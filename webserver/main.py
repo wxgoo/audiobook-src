@@ -512,6 +512,9 @@ def make_app():
     app_routes += barcode.routes()
     app_routes += scan.routes()
     app_routes += opds.routes()
+    # OPDS 2.0（application/opds+json）：与 OPDS 1.2 并存。
+    # 不并入上面的 names 解包，避免改动 names[:-1] 的变量个数（与 takedown 同写法）。
+    app_routes += importlib.import_module("webserver.handlers.opds2").routes()
     app_routes += book.routes()
     app_routes += mynexus.routes()
     app_routes += book_review.routes()
