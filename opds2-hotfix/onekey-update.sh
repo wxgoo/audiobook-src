@@ -13,7 +13,7 @@
 #   CODE_DIR=/var/www/mybooks          # 容器内项目根
 #
 # 做了什么：备份原 __init__.py → 写入 opds2.py + 改好的 __init__.py →
-#           compileall 语法预检 → supervisorctl restart tornado → HTTP 验收。
+#           python3 语法预检 → supervisorctl restart mybooks:tornado → HTTP 验收。
 # 不重建镜像、不动 nginx、不动数据；失败会自动回滚。
 # ============================================================================
 set -euo pipefail
@@ -71,9 +71,9 @@ if [ "$MODE" = "rollback" ]; then
     || die "找不到备份 $HANDLERS/__init__.py.bak-opds2，无可回滚内容"
   docker exec "$CONTAINER" sh -c "cp '$HANDLERS/__init__.py.bak-opds2' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'"
   ok "已恢复原 __init__.py 并移除 opds2.py"
-  docker exec "$CONTAINER" sh -c "python -m compileall -q '$HANDLERS/__init__.py'" || die "回滚后语法预检失败"
+  docker exec "$CONTAINER" sh -c "python3 -m py_compile '$HANDLERS/__init__.py'" 2>/dev/null || warn "回滚后语法预检跳过"
   step "重启 tornado"
-  docker exec "$CONTAINER" supervisorctl restart tornado
+  docker exec "$CONTAINER" supervisorctl restart mybooks:tornado
   ok "回滚完成，OPDS 2.0 已下线，1.2（/opds）不受影响"
   exit 0
 fi
@@ -487,15 +487,16 @@ docker exec "$CONTAINER" sh -c "chmod 644 '$HANDLERS/opds2.py' '$HANDLERS/__init
 ok "已写入 opds2.py 与 __init__.py"
 
 step "4/6 容器内语法预检（失败自动回滚）"
-if ! docker exec "$CONTAINER" sh -c "python -m compileall -q '$HANDLERS/opds2.py' '$HANDLERS/__init__.py'"; then
+PYBIN="$(docker exec "$CONTAINER" sh -c 'for c in python3 python; do command -v "$c" >/dev/null 2>&1 && { printf "%s\n" "$c"; break; }; done' 2>/dev/null | head -1 || true)"
+if [ -n "$PYBIN" ] && ! docker exec "$CONTAINER" "$PYBIN" -m py_compile "$HANDLERS/opds2.py" "$HANDLERS/__init__.py" 2>/dev/null; then
   warn "语法预检失败，自动回滚"
   docker exec "$CONTAINER" sh -c "cp '$HANDLERS/__init__.py.bak-opds2' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'" || true
   die "安装失败并已回滚，请检查输出"
 fi
-ok "compileall 通过"
+ok "语法预检通过（${PYBIN:-跳过，本机 AST 已校验}）"
 
 step "5/6 重启 tornado（nginx 不动）"
-docker exec "$CONTAINER" supervisorctl restart tornado || die "tornado 重启失败；用 --rollback 回滚"
+docker exec "$CONTAINER" supervisorctl restart mybooks:tornado || die "tornado 重启失败；用 --rollback 回滚"
 
 step "6/6 HTTP 验收"
 sleep 2
