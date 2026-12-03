@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "revision": "4.7.0-build.10",
-  "base_revision": "4.7.0-build.09",
-  "version": "4.6.0-build.27",
-  "date": "2026-11-30",
-  "summary": "新增 OPDS 2.0 服务端，支持 /opds2 在线流式阅读（可页内热更）",
+  "revision": "4.7.0-build.11",
+  "base_revision": "4.7.0-build.10",
+  "version": "4.7.0-build.11",
+  "date": "2026-12-03",
+  "summary": "OPDS 2.0 完整修复版：后端 + nginx 路由 + 说明页，运行期版本与镜像 tag 统一为 4.7.0-build.11",
   "notes": [
     "新增 webserver/handlers/opds2.py：application/opds+json 目录/导航/分类/搜索 feed",
     "publication 提供 EPUB/PDF/TXT 获取链接与 preview/read-in-browser 流式阅读入口",
@@ -12,14 +12,16 @@
     "复用现有鉴权/门禁/版权下架拦截/分页逻辑，不新增安全口子",
     "可在「版本与更新」页一键热更，服务重启后生效；无需重打镜像",
     "2026-12-03 修复：nginx 转发规则加入 /opds2，解决 /opds2 被回退到前端首页（fix-opds2-nginx.sh）",
-    "2026-12-03 修复：/opds-readme 说明页同时展示 OPDS 2.0（推荐）与 1.2（兼容）（update-opds-readme.sh）"
+    "2026-12-03 修复：/opds-readme 说明页同时展示 OPDS 2.0（推荐）与 1.2（兼容）（update-opds-readme.sh）",
+    "2026-12-03 版本统一：运行期 version.py 与 manifest revision 对齐镜像 tag（4.7.0-build.11）",
+    "本版修复位于容器系统层（/etc/nginx）与前端产物，页内热更无法覆盖，需整包换镜像"
   ],
-  "requires_dist": false,
-  "hotfixable": true,
+  "requires_dist": true,
+  "hotfixable": false,
   "dist_hotfixable": false,
   "dist_files": [],
   "dist_deleted": [],
-  "reason": "仅后端 Python 代码变更，可在线替换并重启服务，无需重建镜像",
+  "reason": "修复涉及 nginx 配置与前端产物，不在页内热更白名单内；请用 build.11 镜像整包部署",
   "files": [
     {
       "path": "webserver/handlers/opds2.py",
@@ -53,10 +55,9 @@
   },
   "deploy_commands": [
     "cd /volume1/docker",
-    "sha256sum -c audiobook-deploy-4.7.0-build.09.tar.gz.sha256",
-    "docker compose -f audiobook/docker-compose.yml down 2>/dev/null",
-    "mv audiobook audiobook.old-$(date +%m%d-%H%M)",
-    "tar -xzf audiobook-deploy-4.7.0-build.09.tar.gz",
-    "cd /volume1/docker/audiobook && sh scripts/deploy.sh"
+    "sha256sum -c mybooks-image-4.7.0-build.11-full-autosplit.tar.gz.sha256",
+    "gunzip -c mybooks-image-4.7.0-build.11-full-autosplit.tar.gz | docker load",
+    "cd deploy-stack && docker compose up -d --force-recreate mybooks",
+    "docker exec mybooks sh -c 'curl -sS -o /dev/null -w \"%{http_code}\\n\" http://127.0.0.1/opds2/'"
   ]
 }
