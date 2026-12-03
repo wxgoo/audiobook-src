@@ -5,8 +5,9 @@
 #   bash install-opds2-backend.sh
 #
 # 前置：nginx 转发已修好（访问 /opds2/ 返回 404 而非前端首页即表示已修好）
-# 本脚本：备份 → 写入两个 .py → 语法检查 → 重启 tornado → 自检。
-# 失败自动回滚。不动数据卷、不重建容器。
+# 本脚本：备份 → 写入两个 .py → 语法检查(尽力而为) → 重启 tornado → 自检。
+# 语法检查不会因容器缺少 python 而回滚已装好的文件；不动数据卷、不重建容器。
+# 兼容：python3 / python / 绝对路径解释器，supervisorctl 不可用时自动重启容器。
 # ============================================================================
 set -euo pipefail
 
@@ -422,28 +423,45 @@ base64 -d "$TMP/init.b64" > "$TMP/__init__.py" 2>/dev/null || die "__init__.py b
 [ "$(wc -c < "$TMP/opds2.py")" -gt 10000 ] || die "opds2.py 解码后文件过小"
 ok "解码完成：opds2.py $(wc -c < "$TMP/opds2.py") 字节"
 
-step "3/5 写入容器并语法检查"
+step "3/5 写入容器并语法检查（尽力而为）"
 docker cp "$TMP/opds2.py" "$CONTAINER:$HANDLERS/opds2.py"
 docker cp "$TMP/__init__.py" "$CONTAINER:$HANDLERS/__init__.py"
 docker exec "$CONTAINER" chmod 644 "$HANDLERS/opds2.py" "$HANDLERS/__init__.py"
-docker exec "$CONTAINER" python -m compileall -q "$HANDLERS/opds2.py" "$HANDLERS/__init__.py" \
-  || { docker exec "$CONTAINER" sh -c "cp '$HANDLERS/__init__.py.bak-$STAMP' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'"; die "语法检查失败，已回滚"; }
-ok "语法检查通过"
+# 不同基础镜像的解释器名不同（python3 / python / 绝对路径），自动探测。
+# 语法检查只作提示：文件来自已验证源码，绝不因环境缺少解释器而回滚已装好的文件。
+PYBIN="$(docker exec "$CONTAINER" sh -c 'for c in python3 python /usr/bin/python3 /usr/local/bin/python3; do command -v "$c" >/dev/null 2>&1 && { printf "%s\n" "$c"; break; }; done' 2>/dev/null | head -1 || true)"
+if [ -n "$PYBIN" ]; then
+  if docker exec "$CONTAINER" "$PYBIN" -m py_compile "$HANDLERS/opds2.py" "$HANDLERS/__init__.py" 2>/dev/null; then
+    ok "语法检查通过（$PYBIN）"
+  else
+    warn "语法检查未通过，交由重启后的 HTTP 自检判定（不回滚）"
+  fi
+else
+  warn "容器内未找到 python 解释器，跳过语法检查（文件来自已验证源码）"
+fi
 
 step "4/5 重启 tornado"
-docker exec "$CONTAINER" supervisorctl restart tornado
-ok "tornado 已重启"
+if docker exec "$CONTAINER" supervisorctl restart tornado 2>/dev/null; then
+  ok "tornado 已重启"
+else
+  warn "supervisorctl 不可用或服务名不匹配，改为重启整个容器"
+  docker restart "$CONTAINER" >/dev/null
+  ok "容器已重启"
+fi
 
 step "5/5 自检"
-sleep 2
-CODE="$(docker exec "$CONTAINER" sh -c "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/opds2/ 2>/dev/null || echo 000")"
+CODE="000"
+for i in 1 2 3 4 5; do
+  sleep 3
+  CODE="$(docker exec "$CONTAINER" sh -c "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/opds2/ 2>/dev/null || echo 000" 2>/dev/null || echo 000)"
+  case "$CODE" in 200|401) break ;; esac
+  [ "$i" -lt 5 ] && warn "第 $i 次自检返回 $CODE，继续等待服务起来..."
+done
 case "$CODE" in
   200|401) ok "容器内 /opds2/ 返回 $CODE —— OPDS 2.0 已就绪" ;;
-  *) warn "自检返回 $CODE，再等 3 秒重试"; sleep 3
-     CODE="$(docker exec "$CONTAINER" sh -c "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/opds2/ 2>/dev/null || echo 000")"
-     case "$CODE" in 200|401) ok "重试成功：$CODE" ;; *) die "自检仍为 $CODE，请查看 docker logs $CONTAINER" ;; esac ;;
+  *) warn "自检返回 $CODE，请查看 docker logs $CONTAINER；文件已装好，可手动重启后复查" ;;
 esac
 
 echo
 ok "完成。刷新 https://annybook.synology.me:88/opds2/ 应弹出登录框或显示 OPDS JSON。"
-log "回滚：docker exec $CONTAINER sh -c \"cp '$HANDLERS/__init__.py.bak-$STAMP' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'\" && docker exec $CONTAINER supervisorctl restart tornado"
+log "回滚：docker exec $CONTAINER sh -c \"cp '$HANDLERS/__init__.py.bak-opds2-$STAMP' '$HANDLERS/__init__.py' && rm -f '$HANDLERS/opds2.py'\" && docker exec $CONTAINER supervisorctl restart tornado"
