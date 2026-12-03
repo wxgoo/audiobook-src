@@ -4,13 +4,23 @@
     <img class="opds-icon" src="/icons/opds.svg" alt="OPDS Icon" />
     <section>
       <h2>{{ $t('opds.link') }}</h2>
+      <h3>{{ $t('opds.opds2Title') }} <span class="badge">{{ $t('opds.newVersion') }}</span></h3>
       <p>
-        {{ $t('opds.linkDescription') }}
+        <code>{{ opds2Url }}</code>
+        <v-btn icon @click="copyOpdsUrl($event)" :data-copy-text="opds2Url" class="copy-btn">
+          <v-icon :color="copied ? 'green' : ''">{{ copied ? 'mdi-check' : 'mdi-content-copy' }}</v-icon>
+        </v-btn>
+      </p>
+      <p class="hint">{{ $t('opds.opds2Description') }}</p>
+
+      <h3>{{ $t('opds.opds1Title') }} <span class="badge old">{{ $t('opds.compatible') }}</span></h3>
+      <p>
         <code>{{ opdsUrl }}</code>
         <v-btn icon @click="copyOpdsUrl($event)" :data-copy-text="opdsUrl" class="copy-btn">
           <v-icon :color="copied ? 'green' : ''">{{ copied ? 'mdi-check' : 'mdi-content-copy' }}</v-icon>
         </v-btn>
       </p>
+      <p class="hint">{{ $t('opds.opds1Description') }}</p>
     </section>
     <section>
       <h2>{{ $t('opds.commonReaders') }}</h2>
@@ -50,6 +60,9 @@ export default {
   computed: {
     opdsUrl() {
       return process.client ? `${siteBaseUrl(this.$store, { allowCache: false })}/opds/` : ''
+    },
+    opds2Url() {
+      return process.client ? `${siteBaseUrl(this.$store, { allowCache: false })}/opds2/` : ''
     }
   },
   methods: {
@@ -114,5 +127,31 @@ code {
   padding: 2px 5px;
   border-radius: 3px;
   margin-right: 8px;
+}
+
+h3 {
+  margin: 16px 0 6px;
+  font-size: 16px;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  vertical-align: middle;
+}
+
+.badge.old {
+  background: #f5f5f5;
+  color: #616161;
+}
+
+.hint {
+  color: #607d8b;
+  font-size: 13px;
+  margin: 4px 0 0;
 }
 </style>
