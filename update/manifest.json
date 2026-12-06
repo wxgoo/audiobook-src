@@ -1,19 +1,18 @@
 {
   "schema": 1,
-  "revision": "4.8.0-build.01",
-  "base_revision": "4.7.0-build.11",
-  "version": "4.8.0-build.01",
+  "revision": "4.8.0-build.02",
+  "base_revision": "4.8.0-build.01",
+  "version": "4.8.0-build.02",
   "date": "2026-12-06",
-  "summary": "跟随上游 mybooks 4.8.0：邮箱收书、EPUB 合并重构、书籍关联、UI 紧凑化；完整保留本仓库定制（OPDS 2.0、安全修复、AI 防编造、PDF/音频工具等）",
+  "summary": "复核上游的上游 talebook v26.12.04 后的追加修订：移植邀请凭证轮换安全修复，OPDS 2.0 保留单实现并吸收 4 项标准特性；沿用 mybooks 4.8.0 基线的全部改动",
   "notes": [
-    "上游基线由 mybooks 4.7.0 升到 4.8.0（2026-12-04，commit 4250c79），构建号在新基线上从 01 重新起算",
-    "新增邮箱收书全链路：services/email_import.py、email_import_lib.py、handlers/email_import.py、EmailImportState/EmailImportItem 模型、main.py 路由与后台服务、settings.py 与 setting_saver.py 设置白名单、i18n 文案",
-    "新增书籍关联：services/book_association_service.py、models.py 的 BookAssociation 模型、前端 BookAssociationsDialog.vue",
-    "EPUB 合并工具重构（epub_merge.py / epub_merge_lib.py）、格式转换合并、工具箱相关接线",
-    "三语 i18n 递归合并上游 4.8.0 新增键（app/locales 69~70 个、webserver/i18n 26~28 个），已有键保留我们的文案",
-    "本轮 141 个上游改动文件中 103 个自动吸收、21 个新增文件入库；38 个冲突文件的非重叠改动自动合并，68 个双方都改过的冲突块按既定规则保留我们的版本",
-    "4.8.x 号段解封：4.8.0 现为上游正式 tag，从 SEALED_BASES 移出并加入 KNOWN_BASES；4.8.1~4.8.3 仍封存",
-    "本版涉及后端模型、路由、设置项与前端源码，页内热更无法覆盖，须重新构建镜像整包部署",
+    "本轮仅改后端 Python 与文档：app/dist 不含本轮代码，无需重建前端产物；但版本改号涉及镜像 tag，仍建议整包部署",
+    "安全修复（talebook 4183c490 / TB-527 / #1085）：重新启用私人图书馆或换访问码时轮换 INVITE_GRANT_VERSION，此前签发的 invited cookie 立即失效；兼容升级前的纯时间戳 cookie",
+    "webserver/settings.py 新增 INVITE_GRANT_VERSION 默认键；setting_saver.py 新增 rotate_invite_grant_version() 并把该键登记进 PERSISTABLE_KEYS；admin.py 两处调用；base.py 签发/校验带版本 cookie",
+    "新增 tests/test_invite_grant_rotation.py（13 例）；隔离自测 selftest_build02.py 29 项全过（本机缺 jinja2/pytest）",
+    "OPDS 2.0 不整体切换到 talebook /opds/v2（两套骨架，切换会丢流式阅读 preview 与 36 行 OPDS 1.x 定制）；只在我们的 /opds2 吸收标准 metadata 分页字段、Cache-Control、公开前缀 URL 安全校验、页对齐 last offset",
+    "talebook 逐项判定：nginx2root HTTP/2 缓解与作者名逗号筛选我们已覆盖；豆瓣 V2 重搜、TB-569 Windows 容器、plugin_runtime 并发修复、社交注册开关、nginx 低端口回退均不适用，转为参考引用（见 docs/跟随上游-4.8.0-判定报告.md 第 7 节）",
+    "判定报告第 7 节已勘误：初版误用 v3.8.4/master；talebook 正式发布走日期式 tags，最新 v26.12.04（2026-12-04，与 mybooks 4.8.0 同日）",
     "离线镜像包尚未按新版本号重打包；deploy/ 与 onekey-install.sh 仍指向 build.11 的实际文件名，重打包后需同步改"
   ],
   "requires_dist": true,
@@ -21,7 +20,7 @@
   "dist_hotfixable": false,
   "dist_files": [],
   "dist_deleted": [],
-  "reason": "改动涉及数据库模型、路由表、设置白名单与前端源码，不在页内热更白名单内；请用新构建镜像整包部署",
+  "reason": "本轮改动为后端 Python + 文档 + 版本载体；版本改号涉及镜像 tag 与 Dockerfile/compose，不在页内热更白名单内，请整包部署；前端 app/dist 无需重建",
   "files": [],
   "changed": {
     "hotfix": [],
@@ -32,8 +31,10 @@
       "CHANGELOG.md",
       "README.md",
       "docs/跟随上游-4.8.0-判定报告.md",
+      "update/manifest.json",
       "scripts/check-version-lock.py",
-      "tests/test_version_lock.py"
+      "tests/test_version_lock.py",
+      "tests/test_invite_grant_rotation.py"
     ],
     "ignored": []
   },

@@ -20,7 +20,7 @@ from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import func as sql_func
 from sqlalchemy import inspect as sa_inspect
 from tornado import web
-from tornado.escape import json_decode, utf8
+from tornado.escape import json_decode, to_unicode, utf8
 
 from webserver.i18n import _, choose_language, set_language
 from webserver import loader, perf, site_time, utils
@@ -488,7 +488,11 @@ class BaseHandler(web.RequestHandler):
             return "Unknown"
 
     def mark_invited(self):
-        self.set_secure_cookie("invited", str(int(time.time())))
+        # 跟随 talebook v26.12.04 / TB-527（4183c490）：cookie 带上当前凭证版本，
+        # 管理员轮换 INVITE_GRANT_VERSION 后，此前签发的凭证立即失效。
+        timestamp = str(int(time.time()))
+        version = CONF.get("INVITE_GRANT_VERSION", "")
+        self.set_secure_cookie("invited", f"{timestamp}:{version}" if version else timestamp)
 
     def require_login_enabled(self):
         """站点是否开启了「必须登录才能访问」（私人图书馆标准模式）。"""
@@ -537,10 +541,17 @@ class BaseHandler(web.RequestHandler):
         return False
 
     def invited_code_is_ok(self):
-        t = self.get_secure_cookie("invited")
-        if t and int(float(t)) > int(time.time()) - COOKIE_EXPIRE_SECONDS:
-            return True
-        return False
+        grant = self.get_secure_cookie("invited")
+        if not grant:
+            return False
+        # 升级前签发的纯时间戳 cookie 视为「版本为空」；只有当前配置也尚未轮换过
+        # （INVITE_GRANT_VERSION 为空）才继续放行，轮换后一律拒绝。畸形值按认证失败处理。
+        timestamp, _, version = to_unicode(grant).partition(":")
+        return (
+            version == CONF.get("INVITE_GRANT_VERSION", "")
+            and timestamp.isdecimal()
+            and int(timestamp) > int(time.time()) - COOKIE_EXPIRE_SECONDS
+        )
 
     def process_auth_header(self):
         auth_header = self.request.headers.get("Authorization", "")

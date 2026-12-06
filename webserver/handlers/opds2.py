@@ -25,6 +25,8 @@
 """
 
 import json
+import logging
+from urllib.parse import urlsplit
 
 from calibre import guess_type
 from calibre.utils.date import as_utc
@@ -65,6 +67,39 @@ REL_THUMB = "http://opds-spec.org/image/thumbnail"
 REL_GROUPCAT = "http://opds-spec.org/group"
 
 BASE = "/opds2"
+
+
+def public_prefix():
+    """OPDS 链接的公开前缀（跟随 talebook v26.12.04 / TB-560 的 URL 校验思路）。
+
+    只做规范化与安全校验，不改变既有行为：留空时仍是相对路径（客户端用当前访问
+    地址），管理员填了反代地址则原样使用。拒绝协议相对 URL、非 http(s) scheme、
+    内嵌凭据与控制字符，避免把 OPDS 链接指向站外或注入响应。
+    """
+    raw = (CONF.get("opds_url_prefix") or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("//") or any(ch in raw for ch in "\r\n\t "):
+        logging.warning("[OPDS2] 忽略不安全的 opds_url_prefix=%r", raw)
+        return ""
+    parts = urlsplit(raw)
+    if parts.scheme and parts.scheme not in ("http", "https"):
+        logging.warning("[OPDS2] 忽略非 http(s) 的 opds_url_prefix=%r", raw)
+        return ""
+    if parts.username or parts.password or parts.query or parts.fragment:
+        logging.warning("[OPDS2] 忽略含凭据/查询串的 opds_url_prefix=%r", raw)
+        return ""
+    return raw.rstrip("/")
+
+
+def assert_safe_href(href):
+    """输出前校验链接：绝对 URL 只能是 http(s) 且不带凭据（参考 39c96ef2）。"""
+    parts = urlsplit(href)
+    if parts.scheme and (
+        parts.scheme not in ("http", "https") or parts.username or parts.password
+    ):
+        raise ValueError("unsafe OPDS href: %r" % href)
+    return href
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +145,7 @@ def url_for(name, **kw):
 
 
 def nav_link(href, title, rel=None, type_=OPDS2_TYPE, **extra):
-    link = {"href": href, "title": title, "type": type_}
+    link = {"href": assert_safe_href(href), "title": title, "type": type_}
     if rel:
         link["rel"] = rel
     link.update(extra)
@@ -205,6 +240,8 @@ class Opds2Handler(OpdsHandler):
         if updated is not None:
             self.set_header("Last-Modified", self.last_modified(updated))
         self.set_header("Content-Type", OPDS2_TYPE + "; charset=UTF-8")
+        # 跟随 talebook v26.12.04 / TB-560：目录含私有书，禁止共享/中间缓存。
+        self.set_header("Cache-Control", "private, no-cache")
         self.write(json.dumps(feed, ensure_ascii=False))
 
     def base_feed(self, title, id_, updated, links=None):
@@ -224,13 +261,25 @@ class Opds2Handler(OpdsHandler):
             nav_link(up_url or BASE, _("Up"), rel="up"),
             nav_link(page_url, _("Self"), rel="self"),
             nav_link(page_url + "?offset=0", _("First"), rel="first"),
-            nav_link(page_url + "?offset=%d" % offsets.last_offset, _("Last"), rel="last"),
+            nav_link(page_url + "?offset=%d" % max(0, (offsets.total - 1) // offsets.page_size * offsets.page_size), _("Last"), rel="last"),
         ]
         if offsets.offset > 0:
             links.append(nav_link(page_url + "?offset=%d" % offsets.previous_offset, _("Previous"), rel="previous"))
         if offsets.next_offset > -1:
             links.append(nav_link(page_url + "?offset=%d" % offsets.next_offset, _("Next"), rel="next"))
         return links
+
+    def apply_pagination(self, feed, page_url, offsets, up_url):
+        """标准 OPDS 2.0 分页：links + metadata（跟随 talebook TB-560 / 909d86e4）。"""
+        feed["links"] = self.pagination_links(page_url, offsets, up_url)
+        feed["metadata"].update(
+            {
+                "numberOfItems": offsets.total,
+                "itemsPerPage": offsets.page_size,
+                "currentPage": offsets.offset // offsets.page_size + 1,
+            }
+        )
+        return feed
 
     def hidden_categories(self):
         hidden = {"formats", "identifiers", CALIBRE_COLUMN_EXT_LINK}
@@ -258,9 +307,9 @@ class Opds2Handler(OpdsHandler):
 
         updated = self.calibre_db.last_modified()
         feed = self.base_feed(feed_title or default_feed_title(), id_, updated)
-        feed["links"] = self.pagination_links(page_url, offsets, up_url)
+        self.apply_pagination(feed, page_url, offsets, up_url)
         feed["publications"] = [
-            publication(x, self.calibre_db, updated, CONF["opds_url_prefix"]) for x in items
+            publication(x, self.calibre_db, updated, public_prefix()) for x in items
         ]
         return self.write_feed(feed, updated)
 
@@ -281,7 +330,7 @@ class Opds2Handler(OpdsHandler):
                 "templated": True,
                 "title": _("Search"),
             },
-            nav_link(CONF["opds_url_prefix"] + "/library", "MyReader", rel="alternate", type_="text/html"),
+            nav_link(public_prefix() + "/library", "MyReader", rel="alternate", type_="text/html"),
         ]
 
         navigation = [
@@ -311,7 +360,7 @@ class Opds2Handler(OpdsHandler):
         self.sort(items, "timestamp", False)
         items = items[:CONF["opds_max_items"]]
         feed["publications"] = [
-            publication(x, self.calibre_db, updated, CONF["opds_url_prefix"]) for x in items
+            publication(x, self.calibre_db, updated, public_prefix()) for x in items
         ]
         return self.write_feed(feed, updated)
 
@@ -344,10 +393,10 @@ class Opds2Handler(OpdsHandler):
 
         MAX_ITEMS = CONF["opds_max_ungrouped_items"]
         feed = self.base_feed(default_feed_title() + " :: " + title, "urn:mybooks:opds2:cat:" + category, updated)
-        feed["links"] = self.pagination_links(page_url, Offsets(offset, CONF["opds_max_items"], len(items)), up_url)
 
         if len(items) <= MAX_ITEMS:
             offsets = Offsets(offset, CONF["opds_max_items"], len(items))
+            self.apply_pagination(feed, page_url, offsets, up_url)
             page = list(items)[offsets.offset: offsets.offset + CONF["opds_max_items"]]
             feed["navigation"] = [
                 nav_link(
@@ -364,6 +413,7 @@ class Opds2Handler(OpdsHandler):
                 c = first_char(x).upper()
                 groups[c] = groups.get(c, 0) + 1
             offsets = Offsets(offset, CONF["opds_max_items"], len(groups))
+            self.apply_pagination(feed, page_url, offsets, up_url)
             page = sorted(groups)[offsets.offset: offsets.offset + CONF["opds_max_items"]]
             feed["navigation"] = [
                 nav_link(BASE + "/categorygroup/" + hexlify(category) + "/" + hexlify(c), c) for c in page
@@ -386,7 +436,7 @@ class Opds2Handler(OpdsHandler):
             default_feed_title() + " :: " + category + " :: " + which,
             "urn:mybooks:opds2:group:" + category + ":" + which, updated,
         )
-        feed["links"] = self.pagination_links(page_url, offsets, up_url)
+        self.apply_pagination(feed, page_url, offsets, up_url)
         feed["navigation"] = [
             nav_link(
                 BASE + "/category/" + hexlify(category) + "/" + hexlify(

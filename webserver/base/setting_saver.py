@@ -192,11 +192,30 @@ ADMIN_SETTING_KEYS = (
     *perf.setting_keys(),
 )
 
+def rotate_invite_grant_version(args, conf=None):
+    """跟随 talebook v26.12.04 / TB-527（4183c490）：邀请凭证版本轮换。
+
+    管理员重新开启邀请模式，或在启用期间更换访问码时，生成一个新版本并写进
+    args；BaseHandler 签发/校验 invited cookie 时带上它，此前签发的凭证随之失效。
+    "从未轮换"用空字符串表示，兼容升级前签发的纯时间戳 cookie。
+    """
+    import uuid
+
+    conf = CONF if conf is None else conf
+    invite_enabled = args.get("INVITE_MODE", conf.get("INVITE_MODE")) is True
+    invite_code = args.get("INVITE_CODE", conf.get("INVITE_CODE"))
+    if invite_enabled and (
+        conf.get("INVITE_MODE") is not True or invite_code != conf.get("INVITE_CODE")
+    ):
+        args["INVITE_GRANT_VERSION"] = uuid.uuid4().hex
+    return args
+
+
 PERSISTABLE_KEYS = frozenset(ADMIN_SETTING_KEYS) | frozenset({
     "ALLOW_GUEST_DOWNLOAD", "ALLOW_GUEST_PUSH", "ALLOW_GUEST_READ", "ALLOW_GUEST_UPLOAD",
     "ALLOW_REGISTER", "BOOK_NAMES_FORMAT", "BOOK_NAV", "EPUB_VIEWER", "FRIENDS", "FOOTER",
     "FOOTER_WATERMARK", "HIDE_PROJECT_LINKS", "SIDEBAR_ITEMS", "HEADER", "INVITE_CODE", "INVITE_MESSAGE",
-    "INVITE_MODE", "MAX_UPLOAD_SIZE", "CHUNK_UPLOAD_SIZE", "RESET_MAIL_CONTENT", "RESET_MAIL_TITLE",
+    "INVITE_MODE", "INVITE_GRANT_VERSION", "MAX_UPLOAD_SIZE", "CHUNK_UPLOAD_SIZE", "RESET_MAIL_CONTENT", "RESET_MAIL_TITLE",
     "SIGNUP_MAIL_CONTENT", "SIGNUP_MAIL_TITLE", "SOCIALS", "autoreload", "cookie_secret",
     "scan_upload_path", "convert_timeout",
     "auto_fill_meta", "push_title", "push_content", "site_title", "smtp_password", "smtp_server",

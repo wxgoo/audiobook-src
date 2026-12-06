@@ -3,13 +3,13 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.01`**。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.02`**。
 上游基线：mybooks tag `4.8.0`（2026-12-04，commit `4250c79`）。
-包名与运行期版本同值：`4.8.0-build.01`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+包名与运行期版本同值：`4.8.0-build.02`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
 上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
 
 > 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
-> 当前交付点请看最新的 `4.8.0-build.01` 及 `master`。
+> 当前交付点请看最新的 `4.8.0-build.02` 及 `master`。
 
 > **发布标签（别拉错）**：`4.6.0-build.27` 这个 tag 停在 2026-11-08 的首版交付点（`a5019c6`，
 > 相当于 `-r0`），**不含 r8~r15 的任何修复**（含 `_nuxt/*.js` 全 404 那次事故的根因修复）。
@@ -20,6 +20,45 @@
 
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
+
+## 4.8.0-build.02（2026-12-06，**复核 talebook `v26.12.04` 后的追加修订**，仅后端 Python + 文档）
+
+复核上游的上游 `talebook/talebook`：其正式发布走日期式 tags（初版判定报告误用
+`v3.8.4` / master，已在 [判定报告](docs/跟随上游-4.8.0-判定报告.md) 第 7 节勘误并重做评估）。
+本轮按 `v26.10.18 → v26.12.04`（172 提交 / 336 文件 / +16034 −1511 行）逐项判定，
+**不整体切换 OPDS 2.0 骨架**，只移植确实适用的修复与标准特性。
+
+- **安全修复 · 邀请凭证轮换**（talebook `4183c490` / TB-527 / #1085）：管理员重新启用
+  私人图书馆或更换访问码时，先前签发的 `invited` cookie 仍可继续访问。移植其方案：
+  - `webserver/settings.py` 新增 `INVITE_GRANT_VERSION`（默认空 = 从未轮换）；
+  - `webserver/base/setting_saver.py` 新增 `rotate_invite_grant_version()`，并把该键
+    登记进 `PERSISTABLE_KEYS`（否则 `dumpfile()` 整份覆盖会把版本抹掉、重启后轮换失效）；
+  - `webserver/handlers/admin.py` 的设置保存与首次安装两处调用轮换；
+  - `webserver/handlers/base.py` 的 `mark_invited()` 签发 `时间戳:版本`、
+    `invited_code_is_ok()` 比对版本，兼容升级前的纯时间戳 cookie，畸形值按认证失败处理；
+  - 新增 `tests/test_invite_grant_rotation.py`（unittest，13 例）。
+- **OPDS 2.0 保留单实现 + 吸收标准特性**（talebook `909d86e4` / `39c96ef2` / TB-560）：
+  两边不是「差不多」而是两套骨架（我们独立 484 行 `opds2.py` 含 preview 流式阅读，
+  上游是重写后 949 行 `opds.py` 里的 `Opds2Handler`）；整体切换会丢掉我们 36 行
+  OPDS 1.x 定制与流式阅读，且以后每次上游改 `opds.py` 仍要做整体骨架三方合并。
+  故只无损吸收 4 项：`metadata` 的 `numberOfItems` / `itemsPerPage` / `currentPage`
+  （顺带修正 `category_feed` 分组分支用错分页总数）、`Cache-Control: private, no-cache`、
+  `public_prefix()` 前缀安全校验与 `assert_safe_href()`、页对齐的 `last` offset。
+  `app/dist` 不含本轮代码，**无需重建前端产物**。
+- **不适用、转为参考引用**：豆瓣 V2 重搜修复（上游重写插件独有的
+  `_search`/`_fetch`/`provider_value` 结构，我们无该代码路径）、TB-569 Windows 容器 /
+  Readest / Voicebook、`plugin_runtime.py` 并发修复、社交注册开关（我们社交登录未启用）、
+  nginx 低端口 setcap→authbind 回退。清单见判定报告 7.3。
+- **已覆盖、无需动作**：nginx2root 关闭 HTTP/2（我们早有 `http2 off;` 并标注
+  CVE-2026-123007）、作者名含逗号筛选为空（我们早有 `b.replace("|", ",")`）。
+- 版本锁 `--set 4.8.0-build.02` 统一改齐 10 个载体并复检通过；隔离自测
+  `selftest_build02.py` 29 项全过（本机缺 `jinja2` / pytest，用 AST 提取补丁函数
+  直接执行验证逻辑）。
+
+> 待办：离线镜像包仍指向实际存在的 `mybooks-image-4.7.0-build.11-full-autosplit.tar.gz`，
+> 重打包后同步改 `deploy/`、`onekey-install.sh` 与 `update/manifest.json` 的
+> `deploy_commands`；生产验证重点为「重新启用私人图书馆后旧凭证立即失效」、
+> `/opds2` 的 `Cache-Control` 与 `metadata` 分页字段。
 
 ## 4.8.0-build.01（2026-12-06，**跟随上游 mybooks 4.8.0**，含前端源码，须重建镜像）
 
@@ -87,19 +126,17 @@ UI 紧凑化、格式转换合并、相同书籍关联。
 | `Dockerfile` | pip 镜像源 2 行 | 我们已用 `--find-links /tmp/wheels` 离线优先 + npmmirror，等价 |
 | `.gitignore` / `README.md` / `release_notes.txt` | 上游文档规则 | 我们各自维护，且 release_notes 明确「与上游 release 无关」 |
 
-### ⑤ 上游的上游：talebook/talebook 评估（本轮不跟随）
+### ⑤ 上游的上游：`talebook/talebook` 评估（勘误，结论见 `4.8.0-build.02`）
 
-- 最新 tag `v3.8.4` 停在 **2024-11-26**；master 最新 2026-12-04，
-  `v3.8.4..master` 已是 **1855 文件 / +430909 行**的独立产品线（Windows 安装包、
-  Readest 阅读器、OPDS 适配器、audiobook 生成等），与 mybooks 4.8.0 不共享代码路径。
-- 2026-09 以来 319 提交里绝大多数是 `TB-580: Explain ...` 文档注释；
-  实质改动 `TB-569`（有声书生成进度 / Windows 容器）与我们的 NAS+Docker 部署形态无关。
-- 有一组值得留意但**本轮不移植**的安全提交：2026-08-31 的
-  `fix(security): harden/pin metadata cover downloads`、`close plugin ownership and data boundaries`、
-  2026-09-06 的 CodeQL 修复、2026-10-20 的 pyjwt/urllib3/requests 依赖升级。
-  它们针对 talebook 独有的插件体系与封面抓取链路；建议后续单独确认我们仓库
-  （`douban/api.py` 封面获取、`webserver/plugins`）是否存在同类攻击面，再决定是否补。
-- 结论：**本轮不从 talebook 跟随任何代码**，仅记录血缘与待核查项。
+> **本节初版结论有误**：误把 `v3.8.4`（2024-11-26）与 master 当作版本线。
+> talebook 正式发布走**日期式 tags**，最新为 `v26.12.04`（`d9ed7809`，2026-12-04，
+> 与 mybooks 4.8.0 同日）。按 `v26.10.18 → v26.12.04` 重做评估后，
+> **本轮移植了 1 项安全修复**（邀请凭证轮换 `4183c490`），吸收了 OPDS 2.0 的
+> 4 项标准特性，其余按产品线差异判定不适用或转为参考引用。完整逐项判定、
+> OPDS 2.0 两套骨架对比与参考引用清单见
+> [跟随上游 4.8.0 判定报告](docs/跟随上游-4.8.0-判定报告.md) 第 7 节，
+> 落地内容见下方 `4.8.0-build.02` 条目。初版所列 2026-08~10 的
+> `fix(security)` / CodeQL / 依赖升级提交属于 master 开发线，不在本次 tag 区间内。
 
 ### ⑥ 交付状态与待办
 

@@ -370,6 +370,11 @@ settings = {
     'INVITE_CODE'   : 'mybooks',
     'INVITE_MESSAGE': '''本站为私人图书馆，需输入密码才可进行访问''',
 
+    # 跟随 talebook v26.12.04 / TB-527（4183c490）：邀请凭证版本。
+    # 管理员重新开启邀请模式或更换访问码时轮换，使此前签发的 invited cookie 立即失效。
+    # 空字符串表示「从未轮换」，兼容升级前签发的纯时间戳 cookie。
+    'INVITE_GRANT_VERSION': '',
+
     # 私人图书馆标准模式：所有页面与 /api 一律要求登录，访客权限（ALLOW_GUEST_*）随之失效。
     # 开启后 INVITE_MODE 被覆盖（访问码是比登录更弱的门，不叠加），见 BaseHandler.need_invited。
     'REQUIRE_LOGIN' : False,

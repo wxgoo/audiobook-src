@@ -42,7 +42,10 @@ from webserver import perf
 from webserver.models import Reader, Item, Authors, Reading, BookReview, Message
 from webserver.services.book_review_service import BookReviewService
 from webserver.base.formatter import SimpleBookFormatter
-from webserver.base.setting_saver import ADMIN_SETTING_KEYS, EMAIL_IMPORT_SETTING_KEYS, SettingsSaver
+from webserver.base.setting_saver import (
+    ADMIN_SETTING_KEYS, EMAIL_IMPORT_SETTING_KEYS, SettingsSaver,
+    rotate_invite_grant_version,
+)
 from webserver.services.email_import_lib import (
     MAX_ATTACHMENT_SIZE_MB,
     as_bool,
@@ -822,6 +825,9 @@ class AdminSettings(BaseHandler):
         # save_extra_settings 内 CONF.update(args) 更新内存、args.dumpfile() 落盘，
         # 之后每次普通保存都会重申 True，前端 payload 无论带什么都不可能把它抹回假。
         args[SIDEBAR_ITEMS_MIGRATED_KEY] = True
+        # 跟随 talebook v26.12.04 / TB-527：重新启用私人图书馆或换访问码时，
+        # 轮换邀请凭证版本，让此前签发的 invited cookie 立即失效。
+        rotate_invite_grant_version(args)
         result = SettingsSaver().save_extra_settings(args)
         perf.apply_logging()
         if need_sync_authors:
@@ -915,6 +921,8 @@ class AdminInstall(BaseHandler):
         if invite == "true" and code:
             args["INVITE_MODE"] = True
             args["INVITE_CODE"] = code
+            # 首次安装就启用邀请模式时也生成凭证版本，避免「从未轮换」的旧 cookie 长期有效
+            rotate_invite_grant_version(args)
         else:
             args["INVITE_MODE"] = False
 
