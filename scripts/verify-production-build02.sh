@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# ============================================================================
+# verify-production-build02.sh —— 4.8.0-build.02 换镜像后的生产验收
+#
+# 在 NAS 宿主机执行（需 docker / curl / python3）：
+#   sh scripts/verify-production-build02.sh
+#   BASE_URL=https://nas.ip:8443 OPDS_AUTH='opdsuser:pass' sh scripts/verify-production-build02.sh
+#   CONTAINER=mybooks VER=4.8.0-build.02 sh scripts/verify-production-build02.sh
+#
+# 覆盖两项重点：
+#   A. /opds2 的 Cache-Control: private, no-cache 与 metadata 分页字段
+#   B. 邀请凭证轮换（容器内代码级自动验证；HTTP 层「旧凭证失效」需两个浏览器
+#      会话手工做，步骤见 docs/4.8.0-build.02-交付与生产验证.md 第 3 节）
+#
+# 退出码：0 全部自动项通过；1 有失败项（逐项打印，不会一失败就静默退出）
+# ============================================================================
+set -uo pipefail
+
+BASE_URL=${BASE_URL:-http://127.0.0.1:9800}
+CONTAINER=${CONTAINER:-mybooks}
+OPDS_AUTH=${OPDS_AUTH:-}          # 站点开启 OPDS 认证时填 user:pass
+VER=${VER:-4.8.0-build.02}
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=${REPO:-$(cd "$SCRIPT_DIR/.." && pwd)}
+
+PASS=0
+FAIL=0
+ok()   { printf '  [OK]  %s\n' "$*"; PASS=$((PASS + 1)); }
+bad()  { printf '  [X]   %s\n' "$*" >&2; FAIL=$((FAIL + 1)); }
+step() { printf '\n==> %s\n' "$*"; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+fetch() {  # fetch <url> <headers_file> <body_file> → stdout: http_code
+    if [ -n "$OPDS_AUTH" ]; then
+        curl -sS -k --max-time 30 -u "$OPDS_AUTH" \
+             -D "$2" -o "$3" -w '%{http_code}' "$1"
+    else
+        curl -sS -k --max-time 30 \
+             -D "$2" -o "$3" -w '%{http_code}' "$1"
+    fi
+}
+
+printf 'BASE_URL=%s  CONTAINER=%s  VER=%s\n' "$BASE_URL" "$CONTAINER" "$VER"
+
+# ---------- 1. /opds2 根 feed：响应头与结构 ----------
+step "1/4  /opds2 响应头（Cache-Control / Content-Type）"
+CODE=$(fetch "$BASE_URL/opds2/" "$TMP/root.h" "$TMP/root.json" 2>/dev/null) || CODE="000"
+if [ "$CODE" != "200" ]; then
+    bad "GET /opds2/ 返回 $CODE（期望 200）。若 401/403：填 OPDS_AUTH='user:pass'；若 404：确认已整包换镜像且设置页开启 OPDS 服务"
+else
+    if python3 - "$TMP/root.h" "$TMP/root.json" <<'PY'
+import json, sys
+h = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+cc = [l.split(":", 1)[1].strip() for l in h if l.lower().startswith("cache-control:")]
+ct = [l.split(":", 1)[1].strip() for l in h if l.lower().startswith("content-type:")]
+assert cc, "响应缺少 Cache-Control 头"
+last = cc[-1].lower()
+assert "private" in last and "no-cache" in last, f"Cache-Control 不是 private, no-cache，实际: {cc[-1]!r}（检查 nginx 的 /opds2/ 专用段是否随镜像生效）"
+assert ct and "application/opds+json" in ct[-1], f"Content-Type 不对: {ct}"
+feed = json.load(open(sys.argv[2], encoding="utf-8"))
+assert "@context" in feed and "metadata" in feed, "不是 OPDS 2.0 feed"
+assert isinstance(feed.get("navigation"), list) and feed["navigation"], "根 feed 缺 navigation（无法定位分页端点）"
+print("       Cache-Control:", cc[-1])
+print("       Content-Type :", ct[-1])
+PY
+    then ok "根 feed 响应头与结构正确"
+    else bad "根 feed 响应头或结构校验失败"
+    fi
+fi
+
+# ---------- 2. 分页 feed：metadata 三字段 + last offset ----------
+step "2/4  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
+FEED_PATH=""
+if [ -f "$TMP/root.json" ]; then
+    FEED_PATH=$(python3 - "$TMP/root.json" "$BASE_URL" <<'PY'
+import json, sys
+from urllib.parse import urlparse
+feed = json.load(open(sys.argv[1], encoding="utf-8"))
+base = sys.argv[2].rstrip("/")
+for l in feed.get("navigation", []):
+    href = l.get("href", "")
+    if href.startswith("/opds2/nav/"):
+        print(href); break
+    if href.startswith("http") and urlparse(href).path.startswith("/opds2/nav/"):
+        print(urlparse(href).path); break
+PY
+    )
+fi
+if [ -z "$FEED_PATH" ]; then
+    bad "根 feed 里没找到 /opds2/nav/ 分页端点（书库为空或 navigation 结构异常），可手动指定 FEED_PATH=/opds2/nav/4f6e6577657374 重跑"
+else
+    URL="$BASE_URL$FEED_PATH"
+    C2=$(fetch "$URL" "$TMP/feed.h" "$TMP/feed.json" 2>/dev/null) || C2="000"
+    if [ "$C2" != "200" ]; then
+        bad "GET $FEED_PATH 返回 $C2（期望 200）"
+    else
+        if python3 - "$TMP/feed.h" "$TMP/feed.json" <<'PY'
+import json, re, sys
+from urllib.parse import urlsplit, parse_qs
+h = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+cc = [l.split(":", 1)[1].strip() for l in h if l.lower().startswith("cache-control:")]
+assert cc and "private" in cc[-1].lower(), f"分页 feed 的 Cache-Control 不对: {cc}"
+feed = json.load(open(sys.argv[2], encoding="utf-8"))
+m = feed["metadata"]
+for k in ("numberOfItems", "itemsPerPage", "currentPage"):
+    assert k in m, f"metadata 缺 {k}"
+    assert isinstance(m[k], int), f"metadata.{k} 不是整数: {m[k]!r}"
+assert m["itemsPerPage"] > 0 and m["currentPage"] >= 1 and m["numberOfItems"] >= 0
+links = feed.get("links", [])
+last = next((l["href"] for l in links if l.get("rel") == "last"), None)
+assert last, "links 缺 rel=last"
+q = parse_qs(urlsplit(last).query)
+want = max(0, (m["numberOfItems"] - 1) // m["itemsPerPage"] * m["itemsPerPage"])
+got = int(q.get("offset", ["-1"])[0])
+assert got == want, f"last offset 未页对齐: 期望 {want}, 实际 {got}"
+print("       metadata:", {k: m[k] for k in ("numberOfItems", "itemsPerPage", "currentPage")})
+print("       last     :", last)
+PY
+        then ok "metadata 三字段与 last offset 页对齐正确（$FEED_PATH）"
+        else bad "metadata 分页校验失败"
+        fi
+    fi
+fi
+
+# ---------- 3. 容器内版本与发布清单 ----------
+step "3/4  容器内运行期版本与发布清单"
+IN_IMG=$(docker exec "$CONTAINER" \
+         sh -c 'sed -n "s/^VERSION = \"\(.*\)\"/\1/p" /var/www/mybooks/webserver/version.py' 2>/dev/null || true)
+if [ "$IN_IMG" = "$VER" ]; then ok "镜像内 version.py = $VER"
+else bad "镜像内 version.py=${IN_IMG:-读不到}，期望 $VER（多半还在跑旧容器：docker load 不换容器，必须 --force-recreate）"; fi
+IN_MF=$(docker exec "$CONTAINER" \
+        python3 -c "import json;print(json.load(open('/var/www/mybooks/update/manifest.json',encoding='utf-8'))['revision'])" 2>/dev/null || true)
+if [ "$IN_MF" = "$VER" ]; then ok "容器内 manifest.revision = $VER"
+else bad "容器内 manifest.revision=${IN_MF:-读不到}，期望 $VER"; fi
+NGINX_SEG=$(docker exec "$CONTAINER" \
+            sh -c 'grep -c "location ~ \^/opds2/" /etc/nginx/conf.d/mybooks.conf' 2>/dev/null || true)
+if [ "${NGINX_SEG:-0}" -ge 1 ]; then ok "镜像内 nginx 含 /opds2/ 专用段（透传 Cache-Control）"
+else bad "镜像内 nginx 缺 /opds2/ 专用段，Cache-Control 会被 expires 盖掉（须整包换镜像）"; fi
+
+# ---------- 4. 容器内契约自测 ----------
+step "4/4  容器内代码级契约自测（verify-build02.py）"
+# 交付目录里没有源码树，契约脚本由 repack-delivery.sh 随包拷到脚本同目录；
+# 在源码仓库里直接跑时则用 scripts/verify-build02.py。
+CONTRACT=""
+for c in "$SCRIPT_DIR/verify-build02.py" "$REPO/scripts/verify-build02.py"; do
+    [ -f "$c" ] && CONTRACT="$c" && break
+done
+if [ -z "$CONTRACT" ]; then
+    bad "找不到 verify-build02.py：把该文件放在本脚本同目录，或设置 REPO=/path/to/audiobook-src"
+elif docker exec -e REPO_ROOT=/var/www/mybooks -i "$CONTAINER" python3 - \
+        < "$CONTRACT" > "$TMP/contract.log" 2>&1; then
+    tail -1 "$TMP/contract.log" | sed 's/^/       /'
+    ok "容器内契约自测全过（邀请凭证轮换 / URL 校验 / Cache-Control / metadata / 版本一致性）"
+else
+    tail -5 "$TMP/contract.log" 2>/dev/null | sed 's/^/       /' >&2
+    bad "容器内契约自测失败（详见上方输出）"
+fi
+
+# ---------- 手工项提醒 ----------
+step "仍需人工确认（脚本无法替代）"
+cat <<'TIP'
+  1) 【重点】重新启用私人图书馆后，旧 invited 凭证立即失效：
+     见 docs/4.8.0-build.02-交付与生产验证.md 第 3 节（两个浏览器会话 + 管理员改设置）。
+  2) 「版本与更新」页显示 4.8.0-build.02，且提示需整包部署（requires_dist=true）。
+  3) 邮箱收书设置可保存、书籍关联弹窗可打开（4.8.0 新功能前端产物）。
+TIP
+
+printf '\n结果：%d 项通过，%d 项失败\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ] || exit 1

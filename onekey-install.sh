@@ -28,7 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STACK="$SCRIPT_DIR/deploy-stack"
 OLD_STACK="$SCRIPT_DIR/deploy-stack.old"
 DEPLOY_TAR="deploy-stack.tar.gz"
-MYBOOKS_TAR="mybooks-image-4.7.0-build.11-full-autosplit.tar.gz"
+MYBOOKS_TAR="mybooks-image-4.8.0-build.02-full-autosplit.tar.gz"
 MYNEXUS_TAR="mynexus-image-latest.tar.gz"
 
 log()  { printf '%s\n' "$*"; }
@@ -41,7 +41,14 @@ step() { printf '\n==> %s\n' "$*"; }
 step "前置检查"
 command -v docker >/dev/null 2>&1 || die "找不到 docker 命令，请在能跑 docker 的用户下执行。"
 for f in "$DEPLOY_TAR" "$MYBOOKS_TAR" "$MYNEXUS_TAR"; do
-  [ -f "$SCRIPT_DIR/$f" ] || die "缺少文件: $f —— 请把本脚本和三个 tar.gz 放同一目录。"
+  if [ ! -f "$SCRIPT_DIR/$f" ]; then
+    if [ "$f" = "$MYBOOKS_TAR" ]; then
+      die "缺少文件: $f —— 本交付包要求 4.8.0-build.02 镜像，请先在具备 Docker 的
+   WSL2/NAS 上执行源码仓库的 scripts/repack-delivery.sh 生成该包及 .sha256；
+   不要直接沿用 4.7.0-build.11 镜像（会漏掉本轮安全修复与 OPDS 2.0 标准特性）。"
+    fi
+    die "缺少文件: $f —— 请把本脚本和三个 tar.gz 放同一目录。"
+  fi
 done
 ok "docker 可用，三个安装包就位"
 

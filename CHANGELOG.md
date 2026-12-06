@@ -55,10 +55,37 @@
   `selftest_build02.py` 29 项全过（本机缺 `jinja2` / pytest，用 AST 提取补丁函数
   直接执行验证逻辑）。
 
-> 待办：离线镜像包仍指向实际存在的 `mybooks-image-4.7.0-build.11-full-autosplit.tar.gz`，
-> 重打包后同步改 `deploy/`、`onekey-install.sh` 与 `update/manifest.json` 的
-> `deploy_commands`；生产验证重点为「重新启用私人图书馆后旧凭证立即失效」、
-> `/opds2` 的 `Cache-Control` 与 `metadata` 分页字段。
+> **交付侧修订（同版本 `4.8.0-build.02`，不新增 tag）**：本条之后对部署链路做的
+> 改号与验收准备，运行期版本、镜像 tag、发布清单 revision 均不变。
+>
+> - **引用改号已完成**：`deploy/mybooks-mynexus-stack/` 的 `.env` / `docker-compose.yml` /
+>   `install.sh` / `scripts/backup.sh` / `备份与恢复说明.md` / `README-部署说明.md`、
+>   根目录 `onekey-install.sh`、`README.md` 与 `update/manifest.json` 的 `deploy_commands`，
+>   统一改为 `mybooks:4.8.0-build.02-full-autosplit` 与
+>   `mybooks-image-4.8.0-build.02-full-autosplit.tar.gz`；历史归档
+>   （`opds2-hotfix/`、旧版本条目）保持原样。`onekey-install.sh` 现在会在缺新包时
+>   明确提示先重打包，而不是笼统报「缺少文件」。
+> - **重打包脚本**：新增 `scripts/repack-delivery.sh`，在 WSL2 / NAS（需 Docker）上
+>   自动读 `webserver/version.py` 的版本号 → `docker build --target production` →
+>   `docker save | gzip` → 重打 `deploy-stack.tar.gz` → 生成全部 `.sha256` →
+>   校验镜像内版本、`.env` tag、一键脚本包名一致，并组装 `从这里开始.md`。
+>   **1.3GB 镜像本体仍需在具备 Docker 的环境生成**：本机 Windows 无 Docker、
+>   `wsl.exe` 调用被运行沙箱的程序黑名单拦截（不是 WSL 本身不可用），故未生成。
+> - **新发现并修复**：`conf/nginx/mybooks.conf` 的通用段 `expires $get_expires` 会把
+>   `write_feed()` 下发的 `Cache-Control: private, no-cache` 盖成普通 `no-cache`，
+>   丢掉 `private`。已按仓库既有的 `/get/extract/`、`/api/audio/` 模式新增
+>   `location ~ ^/opds2/` 专用段，不设 `expires`、原样透传上游头。该文件经
+>   `Dockerfile` COPY 进 `/etc/nginx/conf.d/`，**属容器系统层，必须整包换镜像**。
+> - **验证工具**：`scripts/verify-build02.py`（纯标准库、AST 提取补丁函数直接执行，
+>   覆盖邀请凭证轮换、Cache-Control、metadata 三字段、页对齐 last offset、URL 校验与
+>   版本/引用一致性；本机已实跑全过）、`scripts/verify-production-build02.sh`
+>   （NAS 实机：curl 验 `/opds2` 响应头与 feed、容器内跑契约自测、版本一致性）。
+> - **文档**：新增 [`docs/4.8.0-build.02-交付与生产验证.md`](docs/4.8.0-build.02-交付与生产验证.md)
+>   （重打包步骤、两项重点的生产验收命令与期望值、本机已验证 / 待实机验证的边界），
+>   以及 `docs/交付包-从这里开始.md`（交付目录说明模板，由重打包脚本替换占位符生成）。
+> - **仍待 NAS 实机执行**：换镜像后按验收文档验证「重新启用私人图书馆后旧 invited
+>   凭证立即失效」与 `/opds2` 的 `Cache-Control` / `metadata` 分页字段；本机只能做
+>   代码级契约验证，不能替代真实容器验收。
 
 ## 4.8.0-build.01（2026-12-06，**跟随上游 mybooks 4.8.0**，含前端源码，须重建镜像）
 

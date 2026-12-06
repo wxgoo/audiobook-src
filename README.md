@@ -44,10 +44,14 @@ docker compose up -d
 ### 路线 B：离线导入（连不上 ghcr.io 时）
 
 第 1 步导入镜像。`gunzip -c ... | docker load` 是「解压 + 导入」一步做完，
+离线包命名口径：`mybooks-image-<版本>-full-autosplit.tar.gz` 是含 AI 助手 / 语音依赖的
+完整镜像（与 `deploy/` 的 `MYBOOKS_IMAGE` tag 一致）；打包与换号流程见
+[`docs/4.8.0-build.02-交付与生产验证.md`](docs/4.8.0-build.02-交付与生产验证.md)。
+
 别先 `gunzip` 出 2.4GB 中间文件白占磁盘：
 
 ```sh
-gunzip -c mybooks-image-4.8.0-build.02.tar.gz | docker load
+gunzip -c mybooks-image-4.8.0-build.02-full-autosplit.tar.gz | docker load
 ```
 
 第 2 步**照常**改 `.env`（这一步不能省），第 3 步照常 `docker compose up -d`：

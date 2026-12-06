@@ -3,7 +3,7 @@
 #         你只需在下面 .env 里填自己的 LLM Key。
 services:
   mybooks:
-    image: ${MYBOOKS_IMAGE:-mybooks:4.7.0-build.11}
+    image: ${MYBOOKS_IMAGE:-mybooks:4.8.0-build.02-full-autosplit}
     container_name: mybooks
     restart: always
     # 启动命令在编排层也钉死一次：用 /bin/sh 显式读脚本，不依赖 start.sh 的可执行位。

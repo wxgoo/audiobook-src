@@ -13,20 +13,26 @@
     "OPDS 2.0 不整体切换到 talebook /opds/v2（两套骨架，切换会丢流式阅读 preview 与 36 行 OPDS 1.x 定制）；只在我们的 /opds2 吸收标准 metadata 分页字段、Cache-Control、公开前缀 URL 安全校验、页对齐 last offset",
     "talebook 逐项判定：nginx2root HTTP/2 缓解与作者名逗号筛选我们已覆盖；豆瓣 V2 重搜、TB-569 Windows 容器、plugin_runtime 并发修复、社交注册开关、nginx 低端口回退均不适用，转为参考引用（见 docs/跟随上游-4.8.0-判定报告.md 第 7 节）",
     "判定报告第 7 节已勘误：初版误用 v3.8.4/master；talebook 正式发布走日期式 tags，最新 v26.12.04（2026-12-04，与 mybooks 4.8.0 同日）",
-    "离线镜像包尚未按新版本号重打包；deploy/ 与 onekey-install.sh 仍指向 build.11 的实际文件名，重打包后需同步改"
+    "离线交付引用已统一改号到 4.8.0-build.02：deploy/.env、docker-compose.yml、install.sh、onekey-install.sh、备份脚本与 deploy_commands 均指向 mybooks:4.8.0-build.02-full-autosplit / mybooks-image-4.8.0-build.02-full-autosplit.tar.gz",
+    "镜像本体须在具备 Docker 的环境执行 scripts/repack-delivery.sh 生成（含 sha256 与 deploy-stack.tar.gz）；本机 Windows 无 Docker、WSL 调用被沙箱策略拦截，未生成 1.3GB 镜像包，生成前请勿直接部署",
+    "新增 conf/nginx/mybooks.conf 的 /opds2/ 专用段：通用段 expires $get_expires 会盖掉后端 Cache-Control: private, no-cache，单独放行上游头才能满足生产验收；该文件经 Dockerfile COPY 进 /etc/nginx/conf.d/，属容器系统层，必须整包换镜像",
+    "新增 scripts/verify-build02.py（纯标准库契约自测）、scripts/verify-production-build02.sh（NAS 实机验收）、docs/4.8.0-build.02-交付与生产验证.md、docs/交付包-从这里开始.md",
+    "本次为 4.8.0-build.02 的交付侧修订：运行期版本与镜像 tag 不变，不新增 tag；实机生产验证（旧 invited 凭证失效、/opds2 响应头与 metadata）待 NAS 换镜像后按验收文档执行"
   ],
   "requires_dist": true,
   "hotfixable": false,
   "dist_hotfixable": false,
   "dist_files": [],
   "dist_deleted": [],
-  "reason": "本轮改动为后端 Python + 文档 + 版本载体；版本改号涉及镜像 tag 与 Dockerfile/compose，不在页内热更白名单内，请整包部署；前端 app/dist 无需重建",
+  "reason": "本轮改动为后端 Python + nginx 容器系统层（conf/nginx/mybooks.conf 的 /opds2/ 专用段）+ 文档 + 部署引用改号；不在页内热更白名单内，且 nginx 配置只随镜像分发，请整包换镜像部署；前端 app/dist 不含本轮代码，无需重建",
   "files": [],
   "changed": {
     "hotfix": [],
     "dist": [],
     "appsrc": [],
-    "blocking": [],
+    "blocking": [
+      "conf/nginx/mybooks.conf"
+    ],
     "docs": [
       "CHANGELOG.md",
       "README.md",
@@ -34,14 +40,19 @@
       "update/manifest.json",
       "scripts/check-version-lock.py",
       "tests/test_version_lock.py",
-      "tests/test_invite_grant_rotation.py"
+      "tests/test_invite_grant_rotation.py",
+      "scripts/repack-delivery.sh",
+      "scripts/verify-build02.py",
+      "scripts/verify-production-build02.sh",
+      "docs/4.8.0-build.02-交付与生产验证.md",
+      "docs/交付包-从这里开始.md"
     ],
     "ignored": []
   },
   "deploy_commands": [
-    "cd /volume1/docker/audiobook",
-    "git pull",
-    "docker compose up -d --build mybooks",
-    "docker exec mybooks sh -c 'curl -sS -o /dev/null -w \"%{http_code}\\n\" http://127.0.0.1/opds2/'"
+    "cd /volume1/docker/audiobook && git pull",
+    "sh scripts/repack-delivery.sh        # 需在带 Docker 的 WSL2/NAS 执行，生成离线镜像包与 deploy-stack.tar.gz",
+    "cd ../delivery-4.8.0-build.02 && bash onekey-install.sh",
+    "sh verify-production-build02.sh     # 生产验收，详见 docs/4.8.0-build.02-交付与生产验证.md"
   ]
 }
