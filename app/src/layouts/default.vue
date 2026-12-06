@@ -42,8 +42,6 @@
 
 <script>
 import AppHeader from "~/components/AppHeader.vue"
-import AppFooter from "~/components/AppFooter.vue"
-import AppPress from "~/components/AppPress.vue"
 import Loading from "~/components/Loading.vue"
 import Upload from "~/components/Upload.vue"
 import MiniPlayer from "~/components/MiniPlayer.vue"
@@ -52,8 +50,6 @@ export default {
     name: 'DefaultLayout',
     components: {
         AppHeader,
-        AppFooter,
-        AppPress,
         Loading,
         Upload,
         MiniPlayer,

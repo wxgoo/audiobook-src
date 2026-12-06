@@ -21,6 +21,11 @@
                             <template v-if="allowPhysicalBooks">
                                 <div class="stat-separator">|</div>
                                 <div class="stat-group">
+                                    <span class="stat-label">{{ $t('index.ebookCount') }}:</span>
+                                    <span class="stat-value" :class="{ 'is-pending': statText('ebook_count') === null }">{{ statText('ebook_count') }}</span>
+                                </div>
+                                <div class="stat-separator">|</div>
+                                <div class="stat-group">
                                     <span class="stat-label">{{ $t('index.physicalCount') }}:</span>
                                     <span class="stat-value">{{ stats.physical_count }}</span>
                                 </div>
@@ -91,6 +96,7 @@
                             <div class="book-img-container reading-book-cover" :title="book.title">
                                 <v-img
                                     :src="book.thumb"
+                                    :aspect-ratio="11 / 15"
                                     class="cover-fill-img book-img-hover"
                                 ></v-img>
                                 <a
@@ -126,6 +132,7 @@
                             <div class="book-img-container" :title="book.title">
                                 <v-img
                                     :src="book.thumb"
+                                    :aspect-ratio="11 / 15"
                                     class="cover-fill-img book-img-hover"
                                 ></v-img>
                                 <div v-if="book.book_type === 1" class="physical-book-badge">
@@ -191,6 +198,7 @@
                             <div class="book-img-container" :title="reasonText(book) || book.title">
                                 <v-img
                                     :src="book.thumb"
+                                    :aspect-ratio="11 / 15"
                                     class="cover-fill-img book-img-hover"
                                 ></v-img>
                                 <!-- 实体书角标 -->
@@ -219,13 +227,29 @@
                 <template #header-extra>
                     <v-icon color="primary" class="ml-1 refresh-icon" @click="refreshBooks('new')">mdi-refresh</v-icon>
                 </template>
-                <v-row>
+                <v-row v-if="get_recent_books.length > 0">
                     <v-col cols="12">
-                        <book-cards :books="get_recent_books">
+                        <book-cards :books="get_recent_books" class="home-cover-grid">
                             <template #introduce="{ book }">
                                 <div v-if="reasonText(book)" class="reason-line text-caption primary--text">{{ reasonText(book) }}</div>
                             </template>
                         </book-cards>
+                    </v-col>
+                </v-row>
+                <v-row v-else class="home-cover-grid">
+                    <v-col cols="12" xs="12" sm="6" md="4" lg="3" xl="2" v-for="n in 8" :key="'new-ph'+n" class="book-list-card d-flex">
+                        <v-card class="flex-grow-1">
+                            <v-row>
+                                <v-col cols="4" class="col-book-img">
+                                    <div class="book-img-container">
+                                        <v-skeleton-loader type="image" class="cover-fill-img"></v-skeleton-loader>
+                                    </div>
+                                </v-col>
+                                <v-col cols="8" class="col-book-info">
+                                    <v-skeleton-loader type="text" />
+                                </v-col>
+                            </v-row>
+                        </v-card>
                     </v-col>
                 </v-row>
             </home-section-card>
@@ -498,12 +522,93 @@ export default {
             }
             return this.$t('index.reason.' + reason.type, { value: reason.value });
         },
+        homeSectionEnabled(section) {
+            const keys = {
+                social: 'index.socialRecommendation',
+                random: 'index.randomRecommendation',
+                new: 'index.newRecommendation',
+            };
+            return this.isSectionEnabled(keys[section]);
+        },
+        async loadHomeSection(section, exclude) {
+            try {
+                const query = exclude ? `?exclude=${encodeURIComponent(exclude)}` : '';
+                const rsp = await this.$backend(`/index/${section}${query}`);
+                if (rsp.err !== 'ok') {
+                    return;
+                }
+                if (section === 'social') {
+                    this.social_recommend_books = rsp.social_recommend_books || [];
+                } else if (section === 'random') {
+                    this.random_books = rsp.random_books || [];
+                } else if (section === 'new') {
+                    this.new_books = rsp.new_books || [];
+                }
+            } catch (error) {
+                console.warn(`Failed to load home section ${section}:`, error);
+            }
+        },
+        async loadHomeBooks() {
+            const sections = ['social', 'new', 'random'];
+            if (!sections.some((s) => this.homeSectionEnabled(s))) {
+                return;
+            }
+            this.homeBooksLoading = true;
+            try {
+                // 首屏一次取回三个区块：服务端 new/random 本来就复用同一候选池，
+                // 合并后既少两次 RTT，也避免串行等待。
+                const rsp = await this.$backend('/index/home');
+                if (!rsp || (rsp.err !== 'ok' && rsp.err !== 'nobooks')) {
+                    return;
+                }
+                if (this.homeSectionEnabled('social')) {
+                    this.social_recommend_books = rsp.social_recommend_books || [];
+                }
+                if (this.homeSectionEnabled('new')) {
+                    this.new_books = rsp.new_books || [];
+                }
+                if (this.homeSectionEnabled('random')) {
+                    this.random_books = rsp.random_books || [];
+                }
+            } catch (error) {
+                console.warn('Failed to load home books:', error);
+            } finally {
+                this.homeBooksLoading = false;
+            }
+        },
         refreshBooks(section) {
+            // 请求在途时忽略重复点击，图标以自旋反馈加载状态
+            if (this.refreshing[section]) {
+                return;
+            }
+            // 初始加载还没落地时不接单：它挂载后才发的响应会把刷新结果盖回去
+            if (this.homeBooksLoading) {
+                return;
+            }
+            // 跨区块串行：两个刷新同时发出去会带同一份 exclude，换出来的书
+            // 可能在两个区块重复出现；先排队，等在途的落地，新请求的 exclude
+            // 就能把刚换出来的书也算上。排队态图标也转（模板里认 pendingRefresh），
+            // 否则点了没反应，用户会以为点击丢了
+            if (this.refreshing.random || this.refreshing.new) {
+                this.$set(this.pendingRefresh, section, true);
+                return;
+            }
+            this.$set(this.refreshing, section, true);
+            // 作废上一轮尚未落地的 settled 定时器
+            clearTimeout(this.refreshSettleTimers[section]);
+            this.refreshSettleTimers[section] = null;
+            // 旧书先依次抽出（phase=out），数据回来后再依次弹回（phase=in）。
+            // 两段都只靠 data-phase 驱动，不依赖 v-if 重挂载，所以书没变时也不会闪
+            this.$set(this.refreshPhase, section, 'out');
             const shown = this.random_books.concat(this.new_books).map(b => b.id);
             this.$backend('/index?refresh=1&exclude=' + shown.join(',')).then( rsp => {
                 if (rsp.err !== 'ok') {
                     return;
                 }
+                // 切阶段与换数组放在同一 tick：新卡片一挂载就处在入场动画里，
+                // 不会再叠加一次常规进场（home-cover-in）
+                this.$set(this.refreshPhase, section, 'in');
+                this.settleRefreshPhase(section);
                 if (section === 'new') {
                     this.new_books = rsp.new_books || [];
                 } else {
@@ -511,7 +616,87 @@ export default {
                 }
             }).catch( error => {
                 console.error('Failed to refresh books:', error);
+                this.$set(this.refreshPhase, section, 'in');
+                this.settleRefreshPhase(section);
+            }).finally( () => {
+                // 本实现用 refreshSettleTimers 管理落地定时器，无额外 race 计时器需清理
+                this.$set(this.refreshing, section, false);
+                // 落地后放行排队的下一棒。这里会重新过一遍守卫——目前唯一可能拦住
+                // 它的是 homeBooksLoading（初始加载只在 mounted 跑一次，和刷新起跑
+                // 条件互斥，实际到不了），真发生则这一棒被丢弃，不会卡住队列
+                const next = ['new', 'random'].find(s => this.pendingRefresh[s]);
+                if (next) {
+                    this.$set(this.pendingRefresh, next, false);
+                    this.refreshBooks(next);
+                }
             });
+        },
+        // 回场动画结束后落到 settled，撤掉常驻的 !important 动画声明
+        settleRefreshPhase(section) {
+            clearTimeout(this.refreshSettleTimers[section]);
+            this.refreshSettleTimers[section] = setTimeout(() => {
+                this.refreshSettleTimers[section] = null;
+                if (this.refreshPhase[section] === 'in') {
+                    this.$set(this.refreshPhase, section, 'settled');
+                }
+            }, 1300);
+        },
+        // 统计条读数：滚动中读 statsDisplay，结束后交回目标值。
+        // 返回 null 表示统计还没回来 —— 模板此时画骨架，不留「-」这种看着像真值的东西
+        statText(key) {
+            const targets = this.statsTargets;
+            if (!targets) {
+                // 拉取失败给「—」，只有「还在路上」才是骨架
+                return this.statsFailed ? '—' : null;
+            }
+            const rolling = this.statsDisplay && this.statsDisplay[key] !== undefined;
+            return this.formatNum(rolling ? this.statsDisplay[key] : targets[key]);
+        },
+        // 统计数字 0 → 目标值。只在首页动效开启且系统未要求减少动效时执行。
+        // 曲线用 easeInOutQuad（起步零速、中段最快、末段缓停）而不是 easeOutCubic：
+        // 后者起始导数是平均速度的 3 倍，第一帧就吃掉 3.9%、400ms 冲到 70%，
+        // 肉眼看就是「唰一下上去再磨」。这条曲线每帧增量从 0 渐增，数字是一位一位数上去的
+        rollStats() {
+            if (this._statsRolled || !this.homeMotionEnabled) {
+                return;
+            }
+            if (typeof window === 'undefined' || !window.matchMedia) {
+                return;
+            }
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                return;
+            }
+            const targets = this.statsTargets;
+            if (!targets) {
+                return;
+            }
+            // 空库（或统计接口失败）时数字太小，滚动没有意义，直接显示原值
+            if (targets.total_books < 10) {
+                return;
+            }
+            const keys = Object.keys(targets);
+            this._statsRolled = true;
+            const started = performance.now();
+            const duration = 1600;
+            const zero = {};
+            keys.forEach((k) => { zero[k] = 0; });
+            this.statsDisplay = zero;
+            const tick = (now) => {
+                const p = Math.min(1, (now - started) / duration);
+                const eased = p < 0.5
+                    ? 2 * p * p
+                    : 1 - Math.pow(-2 * p + 2, 2) / 2;
+                const next = {};
+                keys.forEach((k) => { next[k] = Math.round(targets[k] * eased); });
+                this.statsDisplay = next;
+                if (p < 1) {
+                    this._statsRaf = requestAnimationFrame(tick);
+                } else {
+                    this.statsDisplay = null;
+                    this._statsRaf = null;
+                }
+            };
+            this._statsRaf = requestAnimationFrame(tick);
         },
         async loadReadingBooks() {
             if (!this.isLoggedIn || !this.isSectionEnabled('index.myReading')) {
@@ -603,10 +788,7 @@ export default {
         if (this.isSectionEnabled('index.booklistRecommendation') && !(this.sysReady && this.lazyHome)) {
             this.loadBooklists();
         }
-        // 强制重新渲染图片，修复从其他页面返回时的布局问题
-        this.$nextTick(() => {
-            window.dispatchEvent(new Event('resize'));
-        });
+        // 不再 dispatch resize 强制重排：封面尺寸已由 aspect-ratio 预先确定
     },
     activated() {
         // 当使用 keep-alive 缓存时，激活页面时强制重新计算布局
@@ -616,6 +798,14 @@ export default {
     },
     beforeDestroy() {
         this.deferTimers.forEach((id) => clearTimeout(id));
+        Object.keys(this.refreshSettleTimers).forEach((key) => {
+            clearTimeout(this.refreshSettleTimers[key]);
+            this.refreshSettleTimers[key] = null;
+        });
+        if (this._statsRaf) {
+            cancelAnimationFrame(this._statsRaf);
+            this._statsRaf = null;
+        }
         if (this.countdownTimer) {
             clearInterval(this.countdownTimer);
         }
@@ -643,6 +833,14 @@ export default {
         social_recommend_books: [],
         homepage_booklists: [],
         reading_books: [],
+        refreshing: { random: false, new: false },
+        // 「换一批」的两段过渡阶段：out=旧书抽出中，in=新书弹回中，null=静止，settled=回场已结束
+        refreshPhase: { random: null, new: null },
+        refreshSettleTimers: { random: null, new: null },
+        // 跨区块刷新排队：另一区块刷新在途时先记下意图，等它落地再发起
+        pendingRefresh: { random: false, new: false },
+        // 统计数字滚动期间的显示值；null 表示直接用 stats（computed）
+        statsDisplay: null,
         readingStatsHasData: false,
         readingStatsResolved: false,
         readingLoading: false,
@@ -794,6 +992,125 @@ export default {
     flex-direction: column;
 }
 
+/* ── #140-1 首屏区块 / 封面进场过渡 ───────────────────────────────
+   纯 CSS keyframes：SSR 首帧 HTML 与 hydration 前一致，动画由浏览器在首绘时
+   自行启动。
+
+   区块用「上浮 + 微缩」：46px 上浮 + 缩到 0.972，而不是单纯位移。人眼对 <10px
+   的位移几乎无感（旧版就是 10px，观感接近「直接出现」）。缓动用 expo-out
+   cubic-bezier(0.16, 1, 0.3, 1)：起步极快、末段拖长，才有「甩到位」的速度感。
+
+   这里**不用** blur：filter: blur() 是唯一必须按面积重算像素的滤镜，挂在区块上
+   会把整棵子树并进一个滤镜表面；首页 8 个区块 × 740ms 连续重算，是低端机与老
+   WebView 上最直接的掉帧来源，而 blur→0 与 opacity+位移叠起来的观感差距很小。
+
+   封面用「从书脊立起」：绕左边缘 rotateY(-76deg) 转到正面，78% 处过冲 5deg 再
+   回正，配一层 brightness 由暗到亮——读起来像从书架上抽出一本再摊平。
+   stagger 用 --i（模板里由 v-for 的 idx 写入），58ms 递进、第 14 个封顶：
+   新书区块可达上百本，不能把尾部拖得太久。 */
+.home-section-slot {
+    animation: home-section-in 740ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* 区块之间 90ms 递进，让「一屏一屏落下来」的顺序感成立。
+   用 nth-child 而不是变量：区块数量少且由 v-if 决定，不值得再往模板里塞变量 */
+.home-section-slot:nth-child(2) { animation-delay: 90ms; }
+.home-section-slot:nth-child(3) { animation-delay: 180ms; }
+.home-section-slot:nth-child(4) { animation-delay: 270ms; }
+.home-section-slot:nth-child(5) { animation-delay: 360ms; }
+.home-section-slot:nth-child(6) { animation-delay: 450ms; }
+.home-section-slot:nth-child(7) { animation-delay: 540ms; }
+.home-section-slot:nth-child(8) { animation-delay: 630ms; }
+
+@keyframes home-section-in {
+    0% {
+        opacity: 0;
+        transform: translateY(46px) scale(0.972);
+    }
+    62% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.home-section-slot .book-card,
+.home-section-slot .book-list-card {
+    animation: home-cover-in 780ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    animation-delay: calc(min(var(--i, 0), 13) * 58ms);
+    /* 绕左侧书脊旋转，而不是绕中心——绕中心会像「卡片翻转」，绕左边才像从书架抽出 */
+    transform-origin: left center;
+    backface-visibility: hidden;
+}
+
+@keyframes home-cover-in {
+    0% {
+        opacity: 0;
+        transform: perspective(1100px) rotateY(-76deg) translateZ(-70px) scale(0.92);
+        filter: brightness(0.55);
+    }
+    55% {
+        opacity: 1;
+    }
+    78% {
+        transform: perspective(1100px) rotateY(5deg) translateZ(6px) scale(1.012);
+        filter: brightness(1.06);
+    }
+    100% {
+        opacity: 1;
+        transform: none;
+        filter: none;
+    }
+}
+
+/* ── 换一批的两段过渡 ─────────────────────────────────────────────
+   data-phase 由 refreshBooks 驱动：out 把旧书依次抽走，in 让新书依次弹回。
+   两段都靠 !important 压过上面的常规进场，避免「退场还没播完就重播进场」。
+   只写在有 data-phase 的区块上，所以其它区块不受影响 */
+.home-section-slot[data-phase="out"] .book-card,
+.home-section-slot[data-phase="out"] .book-list-card {
+    animation: home-cover-out 300ms cubic-bezier(0.4, 0, 0.9, 0.4) forwards !important;
+    animation-delay: calc(min(var(--i, 0), 13) * 24ms) !important;
+}
+
+@keyframes home-cover-out {
+    0% {
+        opacity: 1;
+        transform: none;
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-44px) rotate(4deg) scale(0.76);
+    }
+}
+
+.home-section-slot[data-phase="in"] .book-card,
+.home-section-slot[data-phase="in"] .book-list-card {
+    animation: home-cover-return 620ms cubic-bezier(0.34, 1.42, 0.5, 1) backwards !important;
+    animation-delay: calc(min(var(--i, 0), 13) * 42ms) !important;
+    transform-origin: left center;
+}
+
+/* 1.42 的过冲：末段冲过目标再弹回，弹回的落点比线性停住更有「落定」感 */
+@keyframes home-cover-return {
+    0% {
+        opacity: 0;
+        transform: translateY(40px) scale(0.80);
+    }
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* settled 用 animation:none 压住基础进场规则（置 null 会重播 780ms 展开） */
+.home-section-slot[data-phase="settled"] .book-card,
+.home-section-slot[data-phase="settled"] .book-list-card {
+    animation: none !important;
+}
+
 .refresh-icon {
     cursor: pointer;
     transition: transform 0.28s ease, color 0.28s ease;
@@ -871,7 +1188,6 @@ export default {
 
 .book-img-hover {
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    will-change: transform;
 }
 
 .reading-book-cover {
@@ -971,6 +1287,22 @@ export default {
 .book-card .v-card {
     overflow: hidden;
 }
+
+/* 在读/新评书籍/随机推荐/新书推荐：收窄网格间距，相邻卡片间距 32px → 8px */
+.home-cover-grid.row {
+    margin: -4px;
+}
+
+.home-cover-grid > .book-card,
+.home-cover-grid > .book-list-card {
+    padding: 4px;
+}
+
+.home-cover-grid .book-card > .v-card,
+.home-cover-grid .book-list-card > .v-card {
+    margin: 0 !important;
+}
+
 /* Release Notes Dialog card font size */
 .release-notes-card {
     font-size: 16px;
@@ -1003,6 +1335,11 @@ export default {
 
 /* 只在真正有鼠标指针的设备上启用悬停位移，避免触屏上点完一直"粘"着 */
 @media (hover: hover) and (pointer: fine) {
+    /* will-change 只给悬停设备：触屏上几百张封面建层会耗尽低端机显存 */
+    .home-section-slot .book-img-hover {
+        will-change: transform;
+    }
+
     .home-section-slot .book-card .v-card:hover {
         transform: translateY(var(--card-hover-lift));
         box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);

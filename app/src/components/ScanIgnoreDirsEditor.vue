@@ -158,4 +158,12 @@ export default {
 .scan-ignore-dirs-textarea >>> textarea {
     font-family: monospace;
 }
+
+.v-card__title {
+  font-size: 1.1em;
+}
+
+.v-card__title .subtitle-1 {
+  font-size: inherit;
+}
 </style>

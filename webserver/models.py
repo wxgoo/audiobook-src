@@ -14,7 +14,7 @@ from webserver import site_time
 from webserver.i18n import _
 
 from social_sqlalchemy.storage import JSONType, SQLAlchemyMixin
-from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, or_
+from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, or_, text
 from sqlalchemy.ext.mutable import Mutable
 from sqlalchemy.orm import relationship, declarative_base, object_session
 from webserver.constants import BOOK_TYPE_EBOOK
@@ -1563,6 +1563,33 @@ class BookTakedown(Base, SQLAlchemyMixin):
         }
 
 
+class BookAssociation(Base, SQLAlchemyMixin):
+    __tablename__ = "book_associations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    link_id = Column(BigInteger, nullable=False)
+    book_id = Column(Integer, nullable=False)
+    related_book_id = Column(Integer, nullable=False)
+    category = Column(String(16), nullable=False)
+    create_time = Column(DateTime, nullable=False)
+    update_time = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("book_id", "related_book_id", name="uq_book_associations_pair"),
+        Index("ix_book_associations_link", "link_id"),
+        Index("ix_book_associations_related", "related_book_id"),
+    )
+
+    def __init__(self, link_id, book_id, related_book_id, category, create_time=None):
+        super(BookAssociation, self).__init__()
+        self.link_id = link_id
+        self.book_id = book_id
+        self.related_book_id = related_book_id
+        self.category = category
+        now = create_time or datetime.datetime.now()
+        self.create_time = now
+        self.update_time = now
+
 class MyNexusBookAnalysis(Base, SQLAlchemyMixin):
     __tablename__ = "mynexus_book_analyses"
 
@@ -1600,6 +1627,118 @@ class MyNexusChatSession(Base, SQLAlchemyMixin):
         self.book_id = book_id
         self.remote_session_id = remote_session_id
         self.update_time = datetime.datetime.now()
+
+
+class EmailImportState(Base, SQLAlchemyMixin):
+    """邮箱收书：每个 IMAP 文件夹的 UID 拉取游标。"""
+
+    __tablename__ = "email_import_state"
+
+    mailbox = Column(String(512), primary_key=True)
+    uidvalidity = Column(BigInteger, nullable=False, default=0)
+    last_uid = Column(BigInteger, nullable=False, default=0)
+    updated_at = Column(DateTime, nullable=False)
+
+    def __init__(self, mailbox, uidvalidity=0, last_uid=0):
+        self.mailbox = mailbox
+        self.uidvalidity = int(uidvalidity or 0)
+        self.last_uid = int(last_uid or 0)
+        self.updated_at = datetime.datetime.now()
+
+
+class EmailImportItem(Base, SQLAlchemyMixin):
+    """邮箱收书：每个附件一条待审核/导入记录。
+
+    收信阶段只落文件与元数据，不解析附件内容；管理员 approve 后才进入
+    ScanService 导入。attachment_hash 用完整文件 sha256，作为同一封信
+    重复投递/重复拉取的幂等键。
+    """
+
+    __tablename__ = "email_import_items"
+
+    id = Column(Integer, primary_key=True)
+    mailbox = Column(String(512), nullable=False, default="")
+    uid = Column(BigInteger, nullable=False, default=0)
+    uidvalidity = Column(BigInteger, nullable=False, default=0)
+    message_id = Column(String(512), nullable=False, default="")
+    sender = Column(String(512), nullable=False, default="")
+    subject = Column(String(1024), nullable=False, default="")
+    received_at = Column(DateTime)
+    attachment_name = Column(String(512), nullable=False, default="")
+    attachment_hash = Column(String(128), nullable=False, default="")
+    size = Column(BigInteger, nullable=False, default=0)
+    format = Column(String(32), nullable=False, default="")
+    quarantine_path = Column(String(1024), nullable=False, default="")
+    status = Column(String(24), nullable=False, default="pending")
+    import_id = Column(BigInteger, nullable=False, default=0)
+    book_id = Column(Integer, nullable=False, default=0)
+    attempts = Column(Integer, nullable=False, default=0)
+    reason = Column(String(1024), nullable=False, default="")
+    # 管理员本次批准是否按私藏入库；逐条保存，避免批量审批时混用同一个全局开关。
+    sole = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
+    STATUS_PENDING = "pending"
+    STATUS_APPROVED = "approved"
+    STATUS_IMPORTING = "importing"
+    STATUS_IMPORTED = "imported"
+    STATUS_EXIST = "exist"
+    STATUS_INVALID = "invalid"
+    STATUS_REJECTED = "rejected"
+    STATUS_EXPIRED = "expired"
+    STATUS_ERROR = "error"
+
+    ALL_STATUSES = (
+        STATUS_PENDING, STATUS_APPROVED, STATUS_IMPORTING, STATUS_IMPORTED,
+        STATUS_EXIST, STATUS_INVALID, STATUS_REJECTED, STATUS_EXPIRED, STATUS_ERROR,
+    )
+    # 仍占用隔离区文件、需要参与容量统计的状态
+    ACTIVE_STATUSES = (
+        STATUS_PENDING, STATUS_APPROVED, STATUS_IMPORTING, STATUS_INVALID, STATUS_ERROR,
+    )
+    # 管理员可以拒绝的状态（importing 不允许，避免删掉正在导入的源文件）
+    REJECTABLE_STATUSES = (
+        STATUS_PENDING, STATUS_APPROVED, STATUS_INVALID, STATUS_ERROR,
+    )
+    # 可以删除记录的终态；进行中/待处理的行仍依赖队列与隔离文件，不对其开放删除
+    DELETABLE_STATUSES = (
+        STATUS_IMPORTED, STATUS_EXIST, STATUS_INVALID, STATUS_REJECTED,
+        STATUS_EXPIRED, STATUS_ERROR,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "mailbox", "uidvalidity", "uid", "attachment_hash",
+            name="uq_email_import_item_uid",
+        ),
+        Index("ix_email_import_items_status", "status", "created_at"),
+        Index("ix_email_import_items_import_id", "import_id"),
+        Index("ix_email_import_items_hash", "attachment_hash"),
+    )
+
+    def __init__(self, mailbox, uid, uidvalidity, attachment_hash="", status=STATUS_PENDING):
+        now = datetime.datetime.now()
+        self.mailbox = mailbox or ""
+        self.uid = int(uid or 0)
+        self.uidvalidity = int(uidvalidity or 0)
+        self.attachment_hash = attachment_hash or ""
+        self.status = status
+        self.message_id = ""
+        self.sender = ""
+        self.subject = ""
+        self.received_at = None
+        self.attachment_name = ""
+        self.size = 0
+        self.format = ""
+        self.quarantine_path = ""
+        self.import_id = 0
+        self.book_id = 0
+        self.attempts = 0
+        self.reason = ""
+        self.sole = False
+        self.created_at = now
+        self.updated_at = now
 
 
 def user_syncdb(engine):

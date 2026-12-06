@@ -1,63 +1,46 @@
 {
   "schema": 1,
-  "revision": "4.7.0-build.11",
-  "base_revision": "4.7.0-build.10",
-  "version": "4.7.0-build.11",
-  "date": "2026-12-03",
-  "summary": "OPDS 2.0 完整修复版：后端 + nginx 路由 + 说明页，运行期版本与镜像 tag 统一为 4.7.0-build.11",
+  "revision": "4.8.0-build.01",
+  "base_revision": "4.7.0-build.11",
+  "version": "4.8.0-build.01",
+  "date": "2026-12-06",
+  "summary": "跟随上游 mybooks 4.8.0：邮箱收书、EPUB 合并重构、书籍关联、UI 紧凑化；完整保留本仓库定制（OPDS 2.0、安全修复、AI 防编造、PDF/音频工具等）",
   "notes": [
-    "新增 webserver/handlers/opds2.py：application/opds+json 目录/导航/分类/搜索 feed",
-    "publication 提供 EPUB/PDF/TXT 获取链接与 preview/read-in-browser 流式阅读入口",
-    "webserver/handlers/__init__.py 注册 /opds2 路由，与现有 /opds 1.2 并存互不影响",
-    "复用现有鉴权/门禁/版权下架拦截/分页逻辑，不新增安全口子",
-    "可在「版本与更新」页一键热更，服务重启后生效；无需重打镜像",
-    "2026-12-03 修复：nginx 转发规则加入 /opds2，解决 /opds2 被回退到前端首页（fix-opds2-nginx.sh）",
-    "2026-12-03 修复：/opds-readme 说明页同时展示 OPDS 2.0（推荐）与 1.2（兼容）（update-opds-readme.sh）",
-    "2026-12-03 版本统一：运行期 version.py 与 manifest revision 对齐镜像 tag（4.7.0-build.11）",
-    "本版修复位于容器系统层（/etc/nginx）与前端产物，页内热更无法覆盖，需整包换镜像"
+    "上游基线由 mybooks 4.7.0 升到 4.8.0（2026-12-04，commit 4250c79），构建号在新基线上从 01 重新起算",
+    "新增邮箱收书全链路：services/email_import.py、email_import_lib.py、handlers/email_import.py、EmailImportState/EmailImportItem 模型、main.py 路由与后台服务、settings.py 与 setting_saver.py 设置白名单、i18n 文案",
+    "新增书籍关联：services/book_association_service.py、models.py 的 BookAssociation 模型、前端 BookAssociationsDialog.vue",
+    "EPUB 合并工具重构（epub_merge.py / epub_merge_lib.py）、格式转换合并、工具箱相关接线",
+    "三语 i18n 递归合并上游 4.8.0 新增键（app/locales 69~70 个、webserver/i18n 26~28 个），已有键保留我们的文案",
+    "本轮 141 个上游改动文件中 103 个自动吸收、21 个新增文件入库；38 个冲突文件的非重叠改动自动合并，68 个双方都改过的冲突块按既定规则保留我们的版本",
+    "4.8.x 号段解封：4.8.0 现为上游正式 tag，从 SEALED_BASES 移出并加入 KNOWN_BASES；4.8.1~4.8.3 仍封存",
+    "本版涉及后端模型、路由、设置项与前端源码，页内热更无法覆盖，须重新构建镜像整包部署",
+    "离线镜像包尚未按新版本号重打包；deploy/ 与 onekey-install.sh 仍指向 build.11 的实际文件名，重打包后需同步改"
   ],
   "requires_dist": true,
   "hotfixable": false,
   "dist_hotfixable": false,
   "dist_files": [],
   "dist_deleted": [],
-  "reason": "修复涉及 nginx 配置与前端产物，不在页内热更白名单内；请用 build.11 镜像整包部署",
-  "files": [
-    {
-      "path": "webserver/handlers/opds2.py",
-      "sha256": "468ac4650175f10ce402712f8fb09cec617492a9d1632df10fcea3ec2b5d4070",
-      "bytes": 20060
-    },
-    {
-      "path": "webserver/handlers/__init__.py",
-      "sha256": "f6b59f3225d377a295893086e2a70732a67d627ebb556c66a077021f18180ba3",
-      "bytes": 1243
-    }
-  ],
+  "reason": "改动涉及数据库模型、路由表、设置白名单与前端源码，不在页内热更白名单内；请用新构建镜像整包部署",
+  "files": [],
   "changed": {
-    "hotfix": [
-      "webserver/handlers/opds2.py",
-      "webserver/handlers/__init__.py"
-    ],
+    "hotfix": [],
     "dist": [],
     "appsrc": [],
     "blocking": [],
     "docs": [
-      "opds2-hotfix/onekey-update.sh",
-      "opds2-hotfix/更新说明.md",
-      "opds2-hotfix/checksums.sha256",
-      "opds2-hotfix/payload/opds2.py",
-      "opds2-hotfix/payload/handlers__init__.py",
-      "fix-opds2-nginx.sh",
-      "update-opds-readme.sh"
+      "CHANGELOG.md",
+      "README.md",
+      "docs/跟随上游-4.8.0-判定报告.md",
+      "scripts/check-version-lock.py",
+      "tests/test_version_lock.py"
     ],
     "ignored": []
   },
   "deploy_commands": [
-    "cd /volume1/docker",
-    "sha256sum -c mybooks-image-4.7.0-build.11-full-autosplit.tar.gz.sha256",
-    "gunzip -c mybooks-image-4.7.0-build.11-full-autosplit.tar.gz | docker load",
-    "cd deploy-stack && docker compose up -d --force-recreate mybooks",
+    "cd /volume1/docker/audiobook",
+    "git pull",
+    "docker compose up -d --build mybooks",
     "docker exec mybooks sh -c 'curl -sS -o /dev/null -w \"%{http_code}\\n\" http://127.0.0.1/opds2/'"
   ]
 }

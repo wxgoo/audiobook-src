@@ -1,11 +1,11 @@
-.PHONY: all build push test plugin
+.PHONY: all build push test plugin codeql
 
-# 运行期版本锁：4.7.0-build.11 =「上游已发布 tag 4.7.0」+「第 11 次本地构建」。
+# 运行期版本锁：4.8.0-build.01 =「上游已发布 tag 4.7.0」+「第 01 次本地构建」。
 # 该写法同时是合法 semver 预发布标记与合法 Docker tag（字符集 [A-Za-z0-9_.-]），无需转换。
 # 理由：以前用分支名当显示版本，会把 webserver/version.py 顶成 opt/p0-p1 之类，
 # 既不可追溯也会让“是否真的生效”无法判断。这里改为不匹配即报错退出（fail-fast），
 # 比“静默忽略用户传入的 VER”更容易发现口径错误。
-VERSION_LOCK := 4.7.0-build.11
+VERSION_LOCK := 4.8.0-build.01
 VER := $(VERSION_LOCK)
 ifneq ($(strip $(VER)),$(VERSION_LOCK))
 $(error 版本锁: VER=$(VER) 与运行期版本 $(VERSION_LOCK) 不一致。这是防版本回退/被交付标签覆盖的保护，不是普通构建失败；请去掉 VER 覆盖，或先同步修改 webserver/version.py 与 scripts/check-version-lock.py)
@@ -74,6 +74,26 @@ lint:
 
 pytest: lint
 	pytest tests
+
+# CodeQL 静态检查（复现 GitHub Code Scanning 的告警，如 py/path-injection）
+# 依赖 CodeQL CLI：https://github.com/github/codeql-action/releases
+# 非 PATH 安装时用 `make codeql CODEQL=/path/to/codeql` 指定
+CODEQL ?= codeql
+CODEQL_DIR ?= build/codeql
+CODEQL_DB ?= $(CODEQL_DIR)/db
+CODEQL_SARIF ?= $(CODEQL_DIR)/results.sarif
+CODEQL_THREADS ?= 0
+CODEQL_SUITE ?= codeql/python-queries:codeql-suites/python-security-extended.qls
+
+codeql:
+	@command -v $(CODEQL) >/dev/null 2>&1 || { \
+		echo "codeql not found, download from https://github.com/github/codeql-action/releases"; exit 1; }
+	@mkdir -p $(CODEQL_DIR)
+	$(CODEQL) database create $(CODEQL_DB) --language=python --build-mode=none \
+		--source-root=$(CURDIR) --overwrite
+	$(CODEQL) database analyze $(CODEQL_DB) $(CODEQL_SUITE) \
+		--format=sarif-latest --output=$(CODEQL_SARIF) --threads=$(CODEQL_THREADS)
+	@echo "CodeQL SARIF report: $(CODEQL_SARIF)"
 
 PLUGIN_DIR := koreader_plugin/mybooks.koplugin
 PLUGIN_OUT := koreader_plugin/dist/mybooks_koplugin.zip

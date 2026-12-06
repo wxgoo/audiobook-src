@@ -122,8 +122,16 @@
   content: "\F1752";
 }
 
+.mdi-arrow-collapse-vertical::before {
+  content: "\F084D";
+}
+
 .mdi-arrow-down::before {
   content: "\F0045";
+}
+
+.mdi-arrow-expand-vertical::before {
+  content: "\F084F";
 }
 
 .mdi-arrow-left-bold::before {
@@ -276,6 +284,10 @@
 
 .mdi-calendar-range::before {
   content: "\F0679";
+}
+
+.mdi-calendar-remove::before {
+  content: "\F00F4";
 }
 
 .mdi-calendar-week-begin::before {
@@ -498,6 +510,10 @@
   content: "\F01A4";
 }
 
+.mdi-database::before {
+  content: "\F01BC";
+}
+
 .mdi-database-outline::before {
   content: "\F1632";
 }
@@ -578,6 +594,18 @@
   content: "\F01EE";
 }
 
+.mdi-email-check::before {
+  content: "\F0AB1";
+}
+
+.mdi-email-search::before {
+  content: "\F0961";
+}
+
+.mdi-email-search-outline::before {
+  content: "\F0962";
+}
+
 .mdi-email-send::before {
   content: "\F10DC";
 }
@@ -600,6 +628,10 @@
 
 .mdi-face-man-outline::before {
   content: "\F0B96";
+}
+
+.mdi-file::before {
+  content: "\F0214";
 }
 
 .mdi-file-code-outline::before {
@@ -666,6 +698,10 @@
   content: "\F0DCE";
 }
 
+.mdi-folder-move::before {
+  content: "\F0252";
+}
+
 .mdi-folder-multiple-outline::before {
   content: "\F0255";
 }
@@ -720,6 +756,10 @@
 
 .mdi-github::before {
   content: "\F02A4";
+}
+
+.mdi-harddisk::before {
+  content: "\F02CA";
 }
 
 .mdi-headphones::before {
@@ -832,6 +872,10 @@
 
 .mdi-link-variant::before {
   content: "\F0339";
+}
+
+.mdi-loading::before {
+  content: "\F0772";
 }
 
 .mdi-lock::before {
@@ -1078,10 +1122,6 @@
   content: "\F06A9";
 }
 
-.mdi-rotate-orbit::before {
-  content: "\F0D98";
-}
-
 .mdi-scatter-plot-outline::before {
   content: "\F0ECA";
 }
@@ -1278,6 +1318,10 @@
   content: "\F051F";
 }
 
+.mdi-toggle-switch::before {
+  content: "\F0521";
+}
+
 .mdi-toolbox-outline::before {
   content: "\F09AD";
 }
@@ -1296,6 +1340,10 @@
 
 .mdi-trophy-outline::before {
   content: "\F053A";
+}
+
+.mdi-undo::before {
+  content: "\F054C";
 }
 
 .mdi-unfold-more-horizontal::before {

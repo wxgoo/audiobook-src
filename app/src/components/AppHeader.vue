@@ -383,7 +383,7 @@
                     </v-card>
                 </v-menu>
 
-                <v-btn icon v-if="user.is_login" :to="'/logout'" :title="$t('appHeader.logout')">
+                <v-btn icon v-if="user.is_login" :to="'/logout'" class="mx-1" :title="$t('appHeader.logout')">
                     <v-icon>mdi-logout</v-icon>
                 </v-btn>
 
@@ -610,6 +610,7 @@ export default {
         isFocused: false,
         isMobileFocused: false,
         ai_enabled: false,
+        aiLoaded: false,
         ai_thinking: false,
         ai_messages: [],
         ai_ws: null,
@@ -751,6 +752,7 @@ export default {
                         // 也能被这里限制，实际并不会。
                         ...(this.moduleOn("multiuser") ? [{ icon: "mdi-account", href: "/admin/users", text: "appHeader.accountManagement", color: "deep-orange"}] : []),
                         { icon: "mdi-import", href: "/admin/imports", text: "appHeader.importBooks", color: "green"},
+                        { icon: "mdi-email-search-outline", href: "/admin/email-import", text: "appHeader.emailImportReview", color: "teal"},
                         { icon: "mdi-library-shelves", href: "/admin/books", text: "appHeader.bookManagement", color: "blue darken-2"},
                         // build.27：作者归一化不再单列左侧树入口，已并入「工具箱 → 作者归一 / 清理」
 
@@ -877,8 +879,12 @@ export default {
             }
         }
 
-        this.$backend("/user/info").then((rsp) => {
-            this.err = rsp.err;
+        // 复用路由守卫的会话请求，避免首屏再打一次 /user/info
+        this.$ensureSession().then((rsp) => {
+            this.err = rsp && rsp.err;
+            if (!rsp || !rsp.sys || !rsp.user) {
+                return;
+            }
             this.sys = rsp.sys;
             // 迟到的"匿名快照"不能覆盖已建立的登录会话（登录成功后 header 的响应才回来）
             const storeUser = this.$store.state.user;
@@ -1047,6 +1053,7 @@ export default {
                 alert("请先登录以使用AI功能");
                 return;
             }
+            this.aiLoaded = true;
             this.ai_enabled = !this.ai_enabled;
             if (this.ai_enabled) {
                 this.connectAi();
@@ -1231,10 +1238,15 @@ export default {
                 }
 
                 this.$store.commit('search_loading', true);
-                this.$router.push("/search?name=" + searchText).catch((error) => {
-                    this.$store.commit('search_loading', false);
-                    console.error("Search navigation failed:", error);
-                });
+                // 用回调而不是 .catch：旧 WebView / 老版 vue-router 的 push 返回 undefined
+                this.$router.push(
+                    "/search?name=" + searchText,
+                    () => this.$store.commit('search_loading', false),
+                    (error) => {
+                        this.$store.commit('search_loading', false);
+                        console.error("Search navigation failed:", error);
+                    }
+                );
             } else {
                 const ref = this.$refs.mobile_search || this.$refs.search;
                 if (ref) {
@@ -1470,8 +1482,8 @@ export default {
 }
 
 .app-navigation-drawer {
-    border-right: 2px solid rgba(0, 0, 0, 0.08) !important;
-    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.08) !important;
+    border-right: 1px solid var(--ds-hairline, rgba(0, 0, 0, 0.08)) !important;
+    box-shadow: none !important;
     transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
     top: 56px !important;
     height: calc(100vh - 60px) !important;
@@ -1485,15 +1497,15 @@ export default {
 /* 抽屉背景由 <html data-appearance-dark> 驱动（app.html 首帧同步写入，applyAppearance 后续维护），
    不依赖组件挂载时 $vuetify.theme.dark 的取值时机，刷新后不会停在浅色 */
 html[data-appearance-dark="0"] .v-application .v-navigation-drawer.app-navigation-drawer {
-    background-color: #F7FAF7 !important;
+    background-color: var(--ds-surface, #f6f5f4) !important;
 }
 html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigation-drawer {
-    background-color: #1e1e1e !important;
+    background-color: var(--ds-surface, #202020) !important;
 }
 
 .theme--dark .app-navigation-drawer {
-    border-right-color: rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.3) !important;
+    border-right-color: var(--ds-hairline, rgba(255, 255, 255, 0.08)) !important;
+    box-shadow: none !important;
 }
 
 @media (max-width: 1024px) {
@@ -1540,13 +1552,13 @@ html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigatio
     border-radius: 8px !important;
     margin: 3px 0 !important;
     padding: 3px !important;
-    color: white !important;
+    color: var(--ds-on-primary, #ffffff) !important;
 }
 
 .login-button .v-list-item-title {
     font-size: 16px !important;
-    font-weight: bold !important;
-    color: white !important;
+    font-weight: 600 !important;
+    color: var(--ds-on-primary, #ffffff) !important;
 }
 
 .login-button .v-icon {
@@ -1555,7 +1567,7 @@ html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigatio
 
 .app-navigation-drawer .v-list-item--icon-only.login-button .v-icon {
     margin-left: 0 !important;
-    color: white !important;
+    color: var(--ds-on-primary, #ffffff) !important;
 }
 
 .app-navigation-drawer .v-subheader {
@@ -1573,23 +1585,23 @@ html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigatio
 }
 
 .app-navigation-drawer .v-list-item-action {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
-    border-radius: 12px;
+    background: transparent;
+    border-radius: var(--ds-radius-sm, 6px);
     padding: 8px !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(255, 255, 255, 0.1);
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    box-shadow: none;
+    transition: background-color 0.2s ease !important;
 }
 
 .app-navigation-drawer .v-list-item:hover .v-list-item-action {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1));
-    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(255, 255, 255, 0.15);
-    transform: translateY(-1px);
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 8%, transparent);
+    box-shadow: none;
+    transform: none;
 }
 
 .app-navigation-drawer .v-list-item--active .v-list-item-action {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.15));
-    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.15), 0 3px 6px rgba(255, 255, 255, 0.2);
-    transform: translateY(-1px);
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 14%, transparent);
+    box-shadow: none;
+    transform: none;
 }
 
 .app-navigation-drawer .v-list-item--icon-only {
@@ -1613,6 +1625,7 @@ html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigatio
 .app-navigation-drawer .v-list-group__header > .v-list-item {
     padding-left: 16px !important;
     padding-right: 0 !important;
+    background: transparent !important;
 }
 
 .app-navigation-drawer .v-list-group__header > .v-list-item > .v-list-item__prepend {
@@ -1664,27 +1677,32 @@ html[data-appearance-dark="1"] .v-application .v-navigation-drawer.app-navigatio
 }
 
 .app-navigation-drawer .v-list-item:not(.v-list-item--icon-only):hover {
-    background: linear-gradient(90deg, rgba(102, 126, 234, 0.08) 0%, rgba(102, 126, 234, 0.02) 100%);
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 7%, transparent);
     border-radius: 0 12px 12px 0;
 }
 
-.app-navigation-drawer .v-list-item:not(.v-list-item--icon-only).v-list-item--active {
-    background: linear-gradient(90deg, rgba(102, 126, 234, 0.15) 0%, rgba(102, 126, 234, 0.05) 100%);
+.app-navigation-drawer .v-list-item:not(.v-list-item--icon-only):not(.v-list-group__header).v-list-item--active {
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 13%, transparent);
     border-radius: 0 12px 12px 0;
 }
 
 .app-navigation-drawer .v-list-group__items > .v-list-item--group-child:hover {
-    background: linear-gradient(90deg, rgba(102, 126, 234, 0.08) 0%, rgba(102, 126, 234, 0.02) 100%);
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 7%, transparent);
     border-radius: 0 12px 12px 0;
 }
 
 .app-navigation-drawer .v-list-group__items > .v-list-item--active {
-    background: linear-gradient(90deg, rgba(102, 126, 234, 0.15) 0%, rgba(102, 126, 234, 0.05) 100%);
+    background: color-mix(in srgb, var(--primary-color, #1976D2) 13%, transparent);
     border-radius: 0 12px 12px 0;
 }
 
 .app-navigation-drawer .v-list-item::before {
     border-radius: inherit;
+    opacity: 0 !important;
+}
+
+.app-navigation-drawer .v-list-item:focus-visible::before {
+    opacity: 0.12 !important;
 }
 
 .theme--light .app-navigation-drawer .v-list-group__items > .v-list-item--group-child.v-list-item--active {

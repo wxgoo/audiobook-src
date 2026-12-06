@@ -3,9 +3,13 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.6.0-build.27`**。
-上游基线：mybooks tag `4.6.0`（2026-10-25，commit `3c5947c`）。
-包名与运行期版本同值：`4.6.0-build.27`；**修订号 `-rN` 才是「哪一次交付」**，见下方各节。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.01`**。
+上游基线：mybooks tag `4.8.0`（2026-12-04，commit `4250c79`）。
+包名与运行期版本同值：`4.8.0-build.01`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
+
+> 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
+> 当前交付点请看最新的 `4.8.0-build.01` 及 `master`。
 
 > **发布标签（别拉错）**：`4.6.0-build.27` 这个 tag 停在 2026-11-08 的首版交付点（`a5019c6`，
 > 相当于 `-r0`），**不含 r8~r15 的任何修复**（含 `_nuxt/*.js` 全 404 那次事故的根因修复）。
@@ -16,6 +20,106 @@
 
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
+
+## 4.8.0-build.01（2026-12-06，**跟随上游 mybooks 4.8.0**，含前端源码，须重建镜像）
+
+主题：上游 `PoxenStudio/mybooks` 于 2026-12-04 发布 `4.8.0`（commit `4250c79`），
+本轮按 [跟随上游判定报告](docs/跟随上游-4.8.0-判定报告.md) 做「文件级三方比对 + 逐条判定」，
+整体改号到新基线，构建号从 01 重新起算。上游 `4.7.0..4.8.0` 共
+**99 提交 / 141 文件 / +18478 −2553 行**，五大项：邮箱收书、EPUB 合并工具优化、
+UI 紧凑化、格式转换合并、相同书籍关联。
+
+### ① 判定口径（与 4.7.0 那轮一致，别改）
+
+本仓库是「导出上游源码」建的，与上游**没有共同祖先**，`git merge` / `rebase` /
+`cherry-pick` 全部不可行。唯一路径是
+`git merge-file` 三方合并（base=上游 4.7.0 / ours=本仓库 / theirs=上游 4.8.0）：
+
+| 判定 | 文件数 | 处理 |
+| --- | --- | --- |
+| 上游改动、我们没改 | 38 | 直接吸收 theirs |
+| 双方改动不重叠 | 34 | `git merge-file` 自动合并 |
+| 上游新增 / 我们缺失 | 21 | 新增入库 |
+| 二进制（字体等） | 7 | 我们没改的吸收新版；我们改过的保留 ours |
+| 上游删除 | 3 | 保留 ours，不删 |
+| **双方都改同一区块** | **38 文件 / 116 块** | **保留 ours**（我们的定制/安全修复优先） |
+
+> 真实冲突数（116 块）远小于脚本估算的 62 文件/上千块——`follow-upstream.py`
+> 的 difflib 口径把「我们改过、上游同段也改过」都算冲突，`git merge-file`
+> 只把**改动区域重叠**的算冲突。
+
+### ② 已吸收（上游 4.8.0 的新功能与接线）
+
+- **邮箱收书**：`services/email_import.py`、`email_import_lib.py`、`handlers/email_import.py`、
+  `EmailImportState` / `EmailImportItem` 模型、`main.py` 路由与后台服务、
+  `settings.py` 的 `EMAIL_IMPORT_*`、`setting_saver.py` 的 `EMAIL_IMPORT_SETTING_KEYS`、
+  `admin.py` 的设置归一化与端口拆分、前端 `pages/admin/email-import.vue`、三语文案。
+- **书籍关联**：`services/book_association_service.py`、`BookAssociation` 模型、
+  `BookAssociationsDialog.vue`、相关测试。
+- **EPUB 合并 / 格式转换**：`epub_merge.py`、`epub_merge_lib.py`、`converter.py`、
+  `core_api.py`、`toolbox.py`、`toolset.py` 的重构与接线。
+- **基础镜像**：`Dockerfile.base` 增加 `jbig2`、calibre 插件安装、补丁顺序调整；
+  `requirements.txt` 的 `requests==2.34.2`（我们早前因 social-auth-core 已同步上调）。
+- **i18n**：递归合并 4.8.0 相对 4.7.0 的新增键（app/locales 69~70 个、
+  webserver/i18n 26~28 个），已有键保留我们的文案，不会把 build.09 删掉的历史文案加回来。
+
+### ③ 手工补齐的接线（自动合并会漏、且会直接导致启动报错的三处）
+
+1. `webserver/handlers/admin.py`：补 `EMAIL_IMPORT_SETTING_KEYS` 与
+   `email_import_lib` 的 5 个符号 import——文件里已合并进来的邮箱设置代码要用到。
+2. `webserver/models.py`：补 `text` import（`EmailImportItem.sole` 的 `server_default=text("0")`）
+   与 `BookAssociation` 类（`book_association_service.py` 直接 import 它）。
+3. `scripts/check-version-lock.py`：**4.8.0 号段解封**——`4.8.x` 原是本 fork 早前封存的
+   自定义主版本线，而 4.8.0 现在是上游正式 tag。把它从 `SEALED_BASES` 移出、
+   加入 `KNOWN_BASES`，`4.8.1~4.8.3` 仍封存；`--set 4.8.0-build.01` 一次改齐全载体并复检通过。
+
+### ④ 保留 ours 的冲突块（68 块，逐块清单见判定报告）
+
+按 4.7.0 那轮定下的规则「我们改得比上游多，绝大部分不该合并」处理，
+**不做半吊子拼接**（语法能过但语义错乱比不合并更危险）。主要未跟项：
+
+| 文件 | 上游改动 | 不跟原因 |
+| --- | --- | --- |
+| `webserver/assistant/book_ai_client.py` | 重写 228 行：联网搜索、二段结构化提取、DeepSeek thinking | 我们有 ASCII key 校验 / 占位符拦截 / 防编造 / 编码崩溃修复，是另一套实现 |
+| `tools/pdf/minify_pdf.py` | 重构 120 行：`PdfImageProcessor`、JBIG2/JPEG2000 | 我们有 Otsu 二值化、autocontrast、膨胀/模糊等自建管线 |
+| `app/src/pages/admin/settings.vue` | 27 行 UI 紧凑化 / 提示词分组 | 我们有大量自建设置项与文案 |
+| `app/src/pages/book/_bookid.vue`、`index.vue`、`AppHeader.vue` 等 | 42/3/8 行紧凑化与 aria | 我们有移动端卡片、OPDS 说明页等定制 |
+| `Dockerfile` | pip 镜像源 2 行 | 我们已用 `--find-links /tmp/wheels` 离线优先 + npmmirror，等价 |
+| `.gitignore` / `README.md` / `release_notes.txt` | 上游文档规则 | 我们各自维护，且 release_notes 明确「与上游 release 无关」 |
+
+### ⑤ 上游的上游：talebook/talebook 评估（本轮不跟随）
+
+- 最新 tag `v3.8.4` 停在 **2024-11-26**；master 最新 2026-12-04，
+  `v3.8.4..master` 已是 **1855 文件 / +430909 行**的独立产品线（Windows 安装包、
+  Readest 阅读器、OPDS 适配器、audiobook 生成等），与 mybooks 4.8.0 不共享代码路径。
+- 2026-09 以来 319 提交里绝大多数是 `TB-580: Explain ...` 文档注释；
+  实质改动 `TB-569`（有声书生成进度 / Windows 容器）与我们的 NAS+Docker 部署形态无关。
+- 有一组值得留意但**本轮不移植**的安全提交：2026-08-31 的
+  `fix(security): harden/pin metadata cover downloads`、`close plugin ownership and data boundaries`、
+  2026-09-06 的 CodeQL 修复、2026-10-20 的 pyjwt/urllib3/requests 依赖升级。
+  它们针对 talebook 独有的插件体系与封面抓取链路；建议后续单独确认我们仓库
+  （`douban/api.py` 封面获取、`webserver/plugins`）是否存在同类攻击面，再决定是否补。
+- 结论：**本轮不从 talebook 跟随任何代码**，仅记录血缘与待核查项。
+
+### ⑥ 交付状态与待办
+
+- 源码仓库已更新并推送；`4.8.0-build.01` tag 指向本轮提交。
+- **离线镜像包尚未按新版本号重打包**：`deploy/`、`onekey-install.sh` 里
+  `mybooks-image-4.7.0-build.11-full-autosplit.tar.gz` 仍是实际存在的文件名，保留可用；
+  重打包出新镜像后需同步改这些引用与 `update/manifest.json` 的 `deploy_commands`。
+- 前端 `app/dist` 需按本轮 `app/src` 重新构建（`cd app && ./build.sh`），否则新页面/组件不可见。
+
+## 4.7.0-build.11（2026-12-03，**OPDS 2.0 完整修复版**，运行期版本与镜像 tag 统一，须整包换镜像）
+
+补记：本版代码早于本轮提交已在 master 上，但当时漏打 tag、漏写 CHANGELOG 条目，
+2026-12-06 补打 `4.7.0-build.11` tag（指向 `344443a`）。
+
+- `webserver/main.py` 真正生效的路由表挂进 `/opds2`（此前只挂在 `handlers/__init__.py`，
+  导致 `/opds2` 404）；`conf/nginx/mybooks.conf` 加 `/opds2` 转发；
+  `/opds-readme` 说明页同时展示 OPDS 2.0（推荐）与 1.2（兼容）。
+- 全链路版本统一到 `4.7.0-build.11`（version.py / compose / Dockerfile / package.json /
+  package-lock / Makefile / 版本锁 / 测试），`update/manifest.json` revision 同步。
+- 修复位于容器系统层（`/etc/nginx`）与前端产物，页内热更无法覆盖，须整包换镜像。
 
 ## 4.7.0-build.10（2026-11-30，**新增 OPDS 2.0 流式阅读服务端**，纯后端，可页内热更 / 完整包）
 

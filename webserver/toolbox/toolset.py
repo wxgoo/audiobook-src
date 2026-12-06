@@ -104,7 +104,6 @@ class ToolSet:
         from .rare_book_downloader import RareBookDownloader
         from .merge_formats_tool import MergeFormatsTool
         from .review_book_language_tool import ReviewBookLanguageTool
-        from .minify_pdf import MinifyPdfTool
         from .text_processor import TextProcessor
         # 4.6.0-build.27：格式精简不再单独注册工具卡，与「格式合并」合并为
         # merge_formats_tool.info() 指向的 /toolbox/format_tools 页（第二个 Tab）。
@@ -150,8 +149,6 @@ class ToolSet:
         ToolSet.register(BookDedupTool.info())
         ToolSet.register(SrtTool.info())
         ToolSet.register(EbookTagsCleanerTool.info())
-
-        MinifyPdfTool.cleanup_old_files()
 
     @staticmethod
     def register(info: dict):

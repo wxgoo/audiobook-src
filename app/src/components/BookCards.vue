@@ -100,6 +100,9 @@ export default {
                 return b;
             }).filter(Boolean); // 过滤掉空对象
         },
+        hasCoverBadgeSlot() {
+            return !!this.$slots['cover-badge'];
+        },
     },
     methods: {
         isSelected(bookId) {
@@ -316,6 +319,9 @@ export default {
     display: flex;
     width: 100%;
     aspect-ratio: 3/4;
+    /* 半径跟随 --app-radius：容器写死更大会成为封面的最小圆角 */
+    border-radius: var(--app-radius, 4px);
+    overflow: hidden;
 }
 .book-img-container .v-image {
     width: 100%;
@@ -365,6 +371,9 @@ export default {
     justify-content: center;
     box-shadow: 0 2px 8px rgba(156, 39, 176, 0.4);
     z-index: 3;
+}
+.cover-badge--paired {
+    left: 30px;
 }
 .col-book-info {
     padding: 0;

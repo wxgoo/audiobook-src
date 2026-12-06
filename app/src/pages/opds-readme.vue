@@ -92,41 +92,76 @@ export default {
 </script>
 
 <style scoped>
-.opds-page {
-  max-width: 800px;
+.readme-page {
+  max-width: 860px;
   margin: 0 auto;
-  padding: 20px;
+  padding: 24px 20px 40px;
+}
+
+.readme-page .readme-card {
+  padding: 32px;
+  border-radius: 12px !important;
+}
+
+.readme-header {
+  text-align: center;
+  margin-bottom: 28px;
 }
 
 h1 {
-  text-align: center;
-  margin-bottom: 10px;
+  margin: 0 0 16px;
+  font-size: 1.5rem;
 }
 
-.opds-icon {
+.readme-icon {
   display: block;
-  margin: 0 auto 24px;
   width: 72px;
+  margin: 0 auto;
 }
 
 section {
-  margin-bottom: 30px;
+  margin-bottom: 28px;
+}
+
+section:last-child {
+  margin-bottom: 0;
 }
 
 h2 {
-  margin-bottom: 15px;
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+p {
+  margin: 0 0 8px;
+  line-height: 1.7;
 }
 
 ul,
 ol {
   padding-left: 20px;
+  line-height: 1.7;
+}
+
+li {
+  margin-bottom: 6px;
 }
 
 code {
-  background: #f5f5f5;
-  padding: 2px 5px;
-  border-radius: 3px;
+  padding: 2px 6px;
   margin-right: 8px;
+  border-radius: var(--ds-radius-xs);
+  background: var(--ds-surface-strong);
+  color: var(--ds-body);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  word-break: break-all;
+}
+
+@media (max-width: 600px) {
+  .readme-card {
+    padding: 20px;
+  }
 }
 
 h3 {

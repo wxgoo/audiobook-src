@@ -25,7 +25,7 @@
                     <v-checkbox v-model="ageHonest" :label="$t('signup.ageHonest')" :rules="[v => !!v || $t('signup.ageHonestRequired')]" class="mt-4" ></v-checkbox>
                 </v-form>
                 <div align="center">
-                    <v-btn dark large rounded color="red" @click="signup">{{ $t('signup.registerButton') }}</v-btn>
+                    <v-btn dark large rounded color="red darken-2" @click="signup">{{ $t('signup.registerButton') }}</v-btn>
                 </div>
             </v-card-text>
 

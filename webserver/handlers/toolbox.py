@@ -5,10 +5,8 @@ import logging
 import os
 import re
 import tempfile
-import time
 import mimetypes
 import tornado
-from pathlib import Path
 from urllib.parse import urlparse
 
 from webserver.i18n import _
@@ -22,7 +20,6 @@ from webserver.handlers import epub_auto_split as epub_auto_split_handler
 from webserver.toolbox.rare_book_downloader import RareBookDownloader
 from webserver.toolbox.merge_formats_tool import MergeFormatsTool
 from webserver.toolbox.review_book_language_tool import ReviewBookLanguageTool
-from webserver.toolbox.minify_pdf import MinifyPdfTool
 from webserver.toolbox.formats_pruning import FormatsPruningTool
 from webserver.toolbox.epub_fixer import EpubFixerTool
 from webserver.toolbox.utils import epub_fixer_lib
@@ -1893,11 +1890,21 @@ class AdminEpubMergePreview(BaseHandler):
     @is_admin
     def post(self):
         data = tornado.escape.json_decode(self.request.body)
-        book_ids = data.get("book_ids")
-        if not isinstance(book_ids, list) or not book_ids:
-            return {"err": "params.missing", "msg": _("请提供书籍ID列表")}
+        items = data.get("items")
         try:
-            result = EpubMergeTool().preview(book_ids)
+            if items is not None:
+                try:
+                    items = epub_merge_lib.normalize_merge_items(
+                        items,
+                        max_books=epub_merge_lib.MERGE_PREVIEW_MAX_ITEMS)
+                except ValueError as err:
+                    return {"err": "epub_merge.part_invalid", "msg": _(str(err))}
+                result = EpubMergeTool().preview_items(items)
+            else:
+                book_ids = data.get("book_ids")
+                if not isinstance(book_ids, list) or not book_ids:
+                    return {"err": "params.missing", "msg": _("请提供书籍ID列表")}
+                result = EpubMergeTool().preview(book_ids)
         except RuntimeError as err:
             return {"err": "epub_merge.preview_failed", "msg": str(err)}
         except Exception as err:
@@ -1914,6 +1921,7 @@ class AdminEpubMergeRun(BaseHandler):
     def post(self):
         data = tornado.escape.json_decode(self.request.body)
         book_ids = data.get("book_ids")
+        items = data.get("items")
         # P7：长输入前后端双截断；字符串字段 str() 归一，
         # 防客户端传 dict/list 导致切片或 strip 抛 500
         title = str(data.get("title") or "").strip()[:100]
@@ -1928,7 +1936,13 @@ class AdminEpubMergeRun(BaseHandler):
         delete_source = epub_merge_lib.coerce_bool(data.get("delete_source"), False)
         cover = data.get("cover") or {"type": "first"}
 
-        if not isinstance(book_ids, list) or not (
+        if items is not None:
+            # 新前端：显式有序条目（items 优先于 book_ids）
+            try:
+                items = epub_merge_lib.normalize_merge_items(items)
+            except ValueError as err:
+                return {"err": "epub_merge.part_invalid", "msg": _(str(err))}
+        elif not isinstance(book_ids, list) or not (
                 2 <= len(book_ids) <= epub_merge_lib.MERGE_MAX_BOOKS):
             return {"err": "params.missing",
                     "msg": _("请选择 2–%d 本书进行合并") % epub_merge_lib.MERGE_MAX_BOOKS}
@@ -1951,13 +1965,24 @@ class AdminEpubMergeRun(BaseHandler):
         tool = EpubMergeTool()
         if tool.is_running():
             return {"err": "task.running", "msg": _("已有 EPUB 合并任务正在执行，请稍后再试")}
+        # 只有含子书条目时才需要同步预检：整本项不可能 stale/partial，
+        # 避免常见路径为 200 本书做一轮无谓的 get_book_file + analyze。
+        if items is not None and any(it["part"] for it in items):
+            stale, partial = tool.validate_merge_items(items)
+            if stale:
+                code, msg = stale
+                return {"err": code, "msg": msg}
+            if delete_source and partial:
+                return {"err": "epub_merge.partial_delete_blocked",
+                        "msg": _("以下合集只保留了部分子书，不能删除源合集：%s")
+                               % "、".join(partial)}
 
         tool.merge(book_ids, title, authors,
                    {"description": description, "isbns": isbns, "tags": tags,
                     "publisher": publisher, "language": language,
                     "divider": divider, "delete_source": delete_source,
                     "cover": cover},
-                   self.user_id())
+                   self.user_id(), items=items)
         return {"err": "ok", "msg": _("EPUB 合并任务已启动，注意查看消息通知中的处理结果")}
 
 
@@ -2095,9 +2120,9 @@ def routes():
                 (r"/api/toolbox/epub_merge/cover_upload", AdminEpubMergeCoverUpload),
                 (r"/api/toolbox/epub_beautify/texture_raw", AdminEpubBeautifyTextureRaw),
     ] + toolbox_manager.collect_tool_routes() + [
-                # 必须放在整个列表最后：这是个不加区分的单段路径通配（DELETE 卸载），
-                # 排在前面会抢先匹配到上面所有单段路径的工具路由（如
-                # /api/toolbox/rare_book_downloader、/api/toolbox/author_clean），
-                # Tornado 是按 URLSpec 顺序找第一个正则匹配的路径、与 HTTP method 无关。
-                (r"/api/toolbox/([a-z0-9_]+)", AdminToolUninstall),
+        # 必须放在整个列表最后：这是个不加区分的单段路径通配（DELETE 卸载），
+        # 排在前面会抢先匹配到上面所有单段路径的工具路由（如
+        # /api/toolbox/rare_book_downloader、/api/toolbox/author_clean），
+        # Tornado 是按 URLSpec 顺序找第一个正则匹配的路径、与 HTTP method 无关。
+        (r"/api/toolbox/([a-z0-9_]+)", AdminToolUninstall),
     ]
