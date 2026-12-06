@@ -9,6 +9,8 @@
            < scripts/verify-build02.py
   3) 只验证本轮两项重点改动的逻辑契约 + 版本/引用一致性，不连数据库、不启服务。
      HTTP 层的实机验收由 scripts/verify-production-build02.sh 负责。
+  4) 容器内（REPO_ROOT=/var/www/mybooks）运行时会自动跳过「仓库布局引用」检查：
+     Dockerfile / deploy/ / onekey-install.sh 只存在于源码树，不在镜像里。
 
 做法：从源码 AST 提取补丁函数，注入最小 stub 后直接执行。这样即使运行环境
 缺 tornado/jinja2，也能真实验证代码逻辑，而不是只做文本 grep。
@@ -245,20 +247,27 @@ ver = re.search(r'^VERSION = "([^"]+)"', source("webserver/version.py"), re.M).g
 manifest = json.loads(source("update/manifest.json"))
 expect("manifest.revision == VERSION", manifest["revision"] == ver)
 expect("manifest.version == VERSION", manifest["version"] == ver)
-expect("Dockerfile ARG GIT_VERSION 默认值 == VERSION",
-       re.search(r'ARG GIT_VERSION="%s"' % re.escape(ver), source("Dockerfile")) is not None)
-expect("deploy/.env 的 MYBOOKS_IMAGE == mybooks:<VER>-full-autosplit",
-       re.search(r"^MYBOOKS_IMAGE=mybooks:%s-full-autosplit$" % re.escape(ver),
-                 source("deploy/mybooks-mynexus-stack/.env"), re.M) is not None)
-expect("onekey-install.sh 的 MYBOOKS_TAR == 本版包名",
-       'MYBOOKS_TAR="mybooks-image-%s-full-autosplit.tar.gz"' % ver in source("onekey-install.sh"))
-expect("install.sh 的离线包名已改号",
-       "mybooks-image-%s-full-autosplit.tar.gz" % ver in source("deploy/mybooks-mynexus-stack/install.sh"))
-expect("活动引用里无 build.11 镜像包名残留",
-       "mybooks-image-4.7.0-build.11-full-autosplit.tar.gz" not in
-       (source("deploy/mybooks-mynexus-stack/install.sh") + source("onekey-install.sh")))
 expect("manifest.deploy_commands 非空且含重打包脚本",
        any("repack-delivery.sh" in c for c in manifest["deploy_commands"]))
+
+# 仓库布局（Dockerfile / deploy/ / onekey-install.sh）只存在于源码树，镜像内的
+# /var/www/mybooks 不含这些文件。生产验收脚本把本文件喂进容器执行时（REPO_ROOT
+# 指向镜像内目录），跳过这组检查，只保留上面镜像内可验证的版本/清单部分。
+if (REPO / "Dockerfile").is_file():
+    expect("Dockerfile ARG GIT_VERSION 默认值 == VERSION",
+           re.search(r'ARG GIT_VERSION="%s"' % re.escape(ver), source("Dockerfile")) is not None)
+    expect("deploy/.env 的 MYBOOKS_IMAGE == mybooks:<VER>-full-autosplit",
+           re.search(r"^MYBOOKS_IMAGE=mybooks:%s-full-autosplit$" % re.escape(ver),
+                     source("deploy/mybooks-mynexus-stack/.env"), re.M) is not None)
+    expect("onekey-install.sh 的 MYBOOKS_TAR == 本版包名",
+           'MYBOOKS_TAR="mybooks-image-%s-full-autosplit.tar.gz"' % ver in source("onekey-install.sh"))
+    expect("install.sh 的离线包名已改号",
+           "mybooks-image-%s-full-autosplit.tar.gz" % ver in source("deploy/mybooks-mynexus-stack/install.sh"))
+    expect("活动引用里无 build.11 镜像包名残留",
+           "mybooks-image-4.7.0-build.11-full-autosplit.tar.gz" not in
+           (source("deploy/mybooks-mynexus-stack/install.sh") + source("onekey-install.sh")))
+else:
+    print("  SKIP  仓库布局引用检查（镜像内不含 Dockerfile/deploy/，由 NAS 宿主机侧校验）")
 
 print(f"\nALL {OK} CHECKS PASSED  (repo={REPO})")
 sys.exit(0)

@@ -143,12 +143,18 @@ class ToolSet:
         ToolSet.register(RareBookDownloader.info())
         ToolSet.register(ReviewBookLanguageTool.info())
         ToolSet.register(EpubFixerTool.info())
+        # 【4.8.0-build.02 修正】三方合并丢了这行局部 import，但保留了下面的
+        # 注册调用，启动时 ToolSet.collect_tools() 直接 NameError 导致整站 502。
+        from .minify_pdf import MinifyPdfTool
         ToolSet.register(MinifyPdfTool.info())
         ToolSet.register(BookBarnAcceptorTool.info())
         ToolSet.register(AudioTranscodeTool.info())
         ToolSet.register(BookDedupTool.info())
         ToolSet.register(SrtTool.info())
         ToolSet.register(EbookTagsCleanerTool.info())
+
+        # 与 build.11 一致：注册完顺手清理 PDF 压缩的旧临时文件
+        MinifyPdfTool.cleanup_old_files()
 
     @staticmethod
     def register(info: dict):

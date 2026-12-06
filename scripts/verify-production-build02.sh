@@ -20,6 +20,7 @@ BASE_URL=${BASE_URL:-http://127.0.0.1:9800}
 CONTAINER=${CONTAINER:-mybooks}
 OPDS_AUTH=${OPDS_AUTH:-}          # 站点开启 OPDS 认证时填 user:pass
 VER=${VER:-4.8.0-build.02}
+FEED_PATH=${FEED_PATH:-}          # 空书库时手动指定分页端点，如 /opds2/nav/<hex>
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=${REPO:-$(cd "$SCRIPT_DIR/.." && pwd)}
 
@@ -52,6 +53,13 @@ if [ "$CODE" != "200" ]; then
 else
     if python3 - "$TMP/root.h" "$TMP/root.json" <<'PY'
 import json, sys
+body = open(sys.argv[2], encoding="utf-8", errors="replace").read()
+if "not_installed" in body:
+    raise AssertionError(
+        "站点未初始化（not_installed）：所有 API 被前置检查拦下，请求没到 OPDS2 的 "
+        "write_feed()。临时空容器需先完成安装向导，或把 "
+        "/data/books/settings/auto.py 的 installed 置 True 后重启 tornado；"
+        "这不是 Cache-Control 缺失")
 h = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
 cc = [l.split(":", 1)[1].strip() for l in h if l.lower().startswith("cache-control:")]
 ct = [l.split(":", 1)[1].strip() for l in h if l.lower().startswith("content-type:")]
@@ -72,8 +80,7 @@ fi
 
 # ---------- 2. 分页 feed：metadata 三字段 + last offset ----------
 step "2/4  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
-FEED_PATH=""
-if [ -f "$TMP/root.json" ]; then
+if [ -z "$FEED_PATH" ] && [ -f "$TMP/root.json" ]; then
     FEED_PATH=$(python3 - "$TMP/root.json" "$BASE_URL" <<'PY'
 import json, sys
 from urllib.parse import urlparse
@@ -89,7 +96,7 @@ PY
     )
 fi
 if [ -z "$FEED_PATH" ]; then
-    bad "根 feed 里没找到 /opds2/nav/ 分页端点（书库为空或 navigation 结构异常），可手动指定 FEED_PATH=/opds2/nav/4f6e6577657374 重跑"
+    bad "根 feed 里没找到 /opds2/nav/ 分页端点（书库为空或 navigation 结构异常），可手动指定 FEED_PATH=/opds2/nav/<hex> 重跑"
 else
     URL="$BASE_URL$FEED_PATH"
     C2=$(fetch "$URL" "$TMP/feed.h" "$TMP/feed.json" 2>/dev/null) || C2="000"

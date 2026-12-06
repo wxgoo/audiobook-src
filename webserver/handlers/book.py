@@ -422,6 +422,17 @@ class Index(BaseHandler):
         return result
 
 
+# 【4.8.0-build.02 修正】上游 4.8.0 新增的「首页按需区块」API 用 IndexSection 作为
+# 下面 4 个子类（random/new/social/home）的公共基类。三方合并时该基类定义落在
+# 双方深度改写的冲突块里被「保留 ours」丢掉，而子类与 /api/index/* 路由注册被
+# 自动带入，容器启动时直接 NameError: name 'IndexSection' is not defined。
+# 我们的首页是定制实现：Index.get() 一次性返回完整首页（前端 dist 经 grep 核查
+# 并未调用 /api/index/{random,new,social,home}），上游按需区块在这条链上用不到；
+# 且上游版 IndexSection 依赖的 _legacy_home_ids 签名与我们的不同，整段移植会引入
+# 新的运行时错误。故用别名兜底：保留上游 API 表面、复用已验证的 Index 实现。
+IndexSection = Index
+
+
 class IndexRandom(IndexSection):
     SECTION = "random"
 

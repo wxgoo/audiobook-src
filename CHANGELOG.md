@@ -69,8 +69,13 @@
 >   自动读 `webserver/version.py` 的版本号 → `docker build --target production` →
 >   `docker save | gzip` → 重打 `deploy-stack.tar.gz` → 生成全部 `.sha256` →
 >   校验镜像内版本、`.env` tag、一键脚本包名一致，并组装 `从这里开始.md`。
->   **1.3GB 镜像本体仍需在具备 Docker 的环境生成**：本机 Windows 无 Docker、
->   `wsl.exe` 调用被运行沙箱的程序黑名单拦截（不是 WSL 本身不可用），故未生成。
+>   **镜像本体已生成**：WSL2 Ubuntu 装 `docker.io` 后，以 `4.7.0-build.11`
+>   完整镜像包（sha256 校验通过）为底座增量重建并导出
+>   `mybooks-image-4.8.0-build.02-full-autosplit.tar.gz`（约 1.3GB）；
+>   `requirements.txt` 相对 build.11 无变化，故无需重跑 production 阶段的
+>   pip/npm 外网依赖。交付目录 `F:\图书工具集\delivery-4.8.0-build.02\`
+>   已含镜像包、deploy-stack、mynexus 包、一键脚本、验收脚本与「从这里开始.md」，
+>   sha256 / tag / 包名自检全过。
 > - **新发现并修复**：`conf/nginx/mybooks.conf` 的通用段 `expires $get_expires` 会把
 >   `write_feed()` 下发的 `Cache-Control: private, no-cache` 盖成普通 `no-cache`，
 >   丢掉 `private`。已按仓库既有的 `/get/extract/`、`/api/audio/` 模式新增
@@ -83,9 +88,20 @@
 > - **文档**：新增 [`docs/4.8.0-build.02-交付与生产验证.md`](docs/4.8.0-build.02-交付与生产验证.md)
 >   （重打包步骤、两项重点的生产验收命令与期望值、本机已验证 / 待实机验证的边界），
 >   以及 `docs/交付包-从这里开始.md`（交付目录说明模板，由重打包脚本替换占位符生成）。
-> - **仍待 NAS 实机执行**：换镜像后按验收文档验证「重新启用私人图书馆后旧 invited
->   凭证立即失效」与 `/opds2` 的 `Cache-Control` / `metadata` 分页字段；本机只能做
->   代码级契约验证，不能替代真实容器验收。
+> - **WSL2 实机容器验证已做并修掉 3 处启动阻断问题**（详见判定报告 8.1）：
+>   `conf/nginx/mybooks.conf` 两个 `/_nuxt/` location 重复导致 `nginx -t` 失败；
+>   `book.py` 的 `IndexSection` 未定义；`toolset.py` / `handlers/toolbox.py` 的
+>   `MinifyPdfTool` / `Path` import 丢失。这些都是三方合并的夹生代码，静态编译、
+>   eslint、AST 契约都抓不到，只有真容器启动才发现。修复后纯镜像启动通过，
+>   真 HTTP 得到 `Cache-Control: private, no-cache` 与
+>   `application/opds+json`；容器内 60 项契约全过。
+> - **验证工具同步加固**：`verify-build02.py` 容器内自动跳过仓库布局检查；
+>   `verify-production-build02.sh` 支持 `FEED_PATH` 手动指定并对
+>   `not_installed` 给出明确提示。
+> - **仍待 NAS 实机执行**：在有书的书库上验证 `/opds2` 分页 feed 的
+>   `numberOfItems` / `itemsPerPage` / `currentPage`（WSL 临时容器空库返回
+>   `404 No books found`，代码级已覆盖）；「重新启用私人图书馆后旧 invited
+>   凭证立即失效」需两个浏览器会话人工确认；pytest 建议在容器内补跑。
 
 ## 4.8.0-build.01（2026-12-06，**跟随上游 mybooks 4.8.0**，含前端源码，须重建镜像）
 

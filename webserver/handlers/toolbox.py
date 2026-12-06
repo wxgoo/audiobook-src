@@ -7,6 +7,7 @@ import re
 import tempfile
 import mimetypes
 import tornado
+from pathlib import Path
 from urllib.parse import urlparse
 
 from webserver.i18n import _
@@ -18,6 +19,9 @@ from webserver.services.toolbox_store import ToolboxStoreClient, ToolboxStoreErr
 from webserver.handlers.base import BaseHandler, js, is_admin
 from webserver.handlers import epub_auto_split as epub_auto_split_handler
 from webserver.toolbox.rare_book_downloader import RareBookDownloader
+# 【4.8.0-build.02 修正】三方合并丢失了这两行顶层 import：
+# MinifyPdfTool 被多处 PDF 压缩接口引用，Path 被 AdminMinifyPdfProcess 引用。
+from webserver.toolbox.minify_pdf import MinifyPdfTool
 from webserver.toolbox.merge_formats_tool import MergeFormatsTool
 from webserver.toolbox.review_book_language_tool import ReviewBookLanguageTool
 from webserver.toolbox.formats_pruning import FormatsPruningTool
