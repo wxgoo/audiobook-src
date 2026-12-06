@@ -150,7 +150,11 @@ def test_base_rollback_to_previous_upstream_tag_is_rejected(tmp_path):
 
 
 def test_set_accepts_new_base_and_rejects_sealed(tmp_path):
-    """--set 接受换基线（4.6.0 → 4.7.0），拒绝封存号段（4.8.x）与裸 tag。"""
+    """--set 接受当前合法基线，拒绝封存号段（4.8.1~4.8.3）与裸 tag。
+
+    注：4.8.0 上游已正式发布并解封（见 CHANGELOG 4.8.0-build.02），
+    故这里用它作「可接受」样本；真正封存的是 4.8.1~4.8.3 旧自定义主版本线。
+    """
     root = make_fixture(tmp_path)
     r = subprocess.run(
         [sys.executable, str(CHECKER), "--root", str(root), "--set", "4.8.0-build.02"],
@@ -159,7 +163,8 @@ def test_set_accepts_new_base_and_rejects_sealed(tmp_path):
     src = (root / "webserver" / "version.py").read_text(encoding="utf-8")
     assert 'VERSION = "4.8.0-build.02"' in src
 
-    for bad in ("4.8.0-build.02", "4.7.0", "4.7.1-build.01"):
+    # 4.8.1~4.8.3 才是封存号段；4.7.0/4.8.0 裸 tag、4.7.1 未知基线也要拒绝
+    for bad in ("4.8.1-build.01", "4.7.1-build.01", "4.7.0", "4.8.0"):
         r = subprocess.run(
             [sys.executable, str(CHECKER), "--root", str(root), "--set", bad],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
