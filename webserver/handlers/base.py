@@ -576,7 +576,8 @@ class BaseHandler(web.RequestHandler):
             return False
         if user.get_secure_password(password) != str(user.password):
             return False
-        if not user.active:
+        # 【跟随上游 c2e26d55】被禁止登录的用户不得走 Basic 认证绕过网页登录限制
+        if not user.active or not user.can_login():
             return False
         self.mark_invited()
         self.login_user(user)
@@ -596,7 +597,8 @@ class BaseHandler(web.RequestHandler):
             .filter(Reader.podcast_token == token)
             .first()
         )
-        if not user or not user.active:
+        # 【跟随上游 c2e26d55】播客 token 同样校验 can_login
+        if not user or not user.active or not user.can_login():
             logging.warning("Not login yet")
             return False
         # 用 user_id()（只读 cookie）判断"是否已有网页会话"，不能读 self.current_user：

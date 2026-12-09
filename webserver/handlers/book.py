@@ -1038,11 +1038,10 @@ class BookSetSole(BaseHandler):
         if not book:
             return {"err": "params.book.invalid", "msg": _("书籍已不存在")}
         bid = book["id"]
-        if isinstance(book["collector"], dict):
-            cid = book["collector"]["id"]
-        else:
-            cid = book["collector"].id
-        if not self.current_user.can_edit() or not (self.is_admin() or self.is_book_owner(bid, cid)):
+        # 【跟随上游 a87448c4】属主判断传当前用户 id，不能传书籍自己的 collector_id
+        if not self.current_user.can_edit() or not (
+            self.is_admin() or self.is_book_owner(bid, self.user_id())
+        ):
             return {"err": "permission", "msg": _("无权操作")}
 
         succeed = False
@@ -2454,11 +2453,10 @@ class BookEdit(BaseHandler):
             return {"err": "params.book.invalid", "msg": _("书籍已不存在")}
         bid = book["id"]
         update_books = []
-        if isinstance(book["collector"], dict):
-            cid = book["collector"]["id"]
-        else:
-            cid = book["collector"].id
-        if not self.current_user.can_edit() or not (self.is_admin() or self.is_book_owner(bid, cid)):
+        # 【跟随上游 a87448c4】属主判断传当前用户 id，不能传书籍自己的 collector_id
+        if not self.current_user.can_edit() or not (
+            self.is_admin() or self.is_book_owner(bid, self.user_id())
+        ):
             return {"err": "permission", "msg": _("无权操作")}
 
         data = tornado.escape.json_decode(self.request.body)
@@ -2496,14 +2494,11 @@ class BookDelete(BaseHandler):
         book = await self.get_book_async(bid)
         bid = book["id"]
 
-        if isinstance(book["collector"], dict):
-            cid = book["collector"]["id"]
-        else:
-            cid = book["collector"].id
-        if not self.current_user.can_edit() or not (self.is_admin() or self.is_book_owner(bid, cid)):
-            return {"err": "permission", "msg": _("无权操作")}
-
-        if not self.current_user.can_delete() or not (self.is_admin() or self.is_book_owner(bid, cid)):
+        # 【跟随上游 c2e26d55 + a87448c4】删除由 can_delete 单独授权，
+        # 支持「可删除但不可编辑」组合；属主判断传当前用户 id。
+        if not self.current_user.can_delete() or not (
+            self.is_admin() or self.is_book_owner(bid, self.user_id())
+        ):
             return {"err": "permission", "msg": _("无权操作")}
 
         if bid in BookDelete._deleting:
@@ -2531,14 +2526,11 @@ class BookDeleteFormat(BaseHandler):
             return {"err": "params.book.invalid", "msg": _("书籍已不存在")}
         bid = book["id"]
 
-        if isinstance(book["collector"], dict):
-            cid = book["collector"]["id"]
-        else:
-            cid = book["collector"].id
-        if not self.current_user.can_edit() or not (self.is_admin() or self.is_book_owner(bid, cid)):
-            return {"err": "permission", "msg": _("无权操作")}
-
-        if not self.current_user.can_delete() or not (self.is_admin() or self.is_book_owner(bid, cid)):
+        # 【跟随上游 c2e26d55 + a87448c4】删除由 can_delete 单独授权，
+        # 支持「可删除但不可编辑」组合；属主判断传当前用户 id。
+        if not self.current_user.can_delete() or not (
+            self.is_admin() or self.is_book_owner(bid, self.user_id())
+        ):
             return {"err": "permission", "msg": _("无权操作")}
 
         try:
@@ -5038,11 +5030,10 @@ class BookSperate(BaseHandler):
         if not book:
             return {"err": "params.book.invalid", "msg": _("书籍已不存在")}
 
-        if isinstance(book["collector"], dict):
-            cid = book["collector"]["id"]
-        else:
-            cid = book["collector"].id
-        if not self.current_user.can_edit() or not (self.is_admin() or self.is_book_owner(book_id, cid)):
+        # 【跟随上游 a87448c4】属主判断传当前用户 id
+        if not self.current_user.can_edit() or not (
+            self.is_admin() or self.is_book_owner(book_id, self.user_id())
+        ):
             return {"err": "permission", "msg": _("无权操作")}
 
         try:

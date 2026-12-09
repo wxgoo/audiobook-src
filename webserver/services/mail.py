@@ -38,8 +38,10 @@ class MailService(AsyncService):
             return ""
 
     def _resolve_site_url(self, site_url: str = "") -> str:
-        # Prefer URL from request context; fallback to optional config keys.
-        for candidate in (site_url, CONF.get("site_url", ""), ""):
+        # 【跟随上游 28f68d40】管理员配置的 SITE_URL 优先，未配置时才用请求派生地址。
+        # ours 设置页早有 SITE_URL 键，但这里从未读取它——反代/内网访问下邮件里
+        # 出现的是内网地址而非对外域名，属死开关。
+        for candidate in (CONF.get("SITE_URL", ""), site_url, CONF.get("site_url", ""), ""):
             normalized = self._normalize_site_url(candidate)
             if normalized:
                 return normalized

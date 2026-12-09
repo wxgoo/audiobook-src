@@ -3,8 +3,8 @@
 基于 [PoxenStudio/mybooks](https://github.com/PoxenStudio/mybooks) 的私人图书 / 有声书服务器定制版。
 在 Calibre 书库之上提供 Web 阅读、听书、权限分级、元数据刮削、格式转换等能力。
 
-> **当前镜像：`ghcr.io/wxgoo/audiobooks:4.8.0-build.03`**（Public，匿名可拉）
-> 装完即最新：镜像内含当前版本全部代码与发布清单，`/admin/version` 基线就是 `4.8.0-build.03`。
+> **当前镜像：`ghcr.io/wxgoo/audiobooks:4.8.0-build.04`**（Public，匿名可拉）
+> 装完即最新：镜像内含当前版本全部代码与发布清单，`/admin/version` 基线就是 `4.8.0-build.04`。
 
 > **仓库**：Gitee [`wxgoo/audiobook-src`](https://gitee.com/wxgoo/audiobook-src) 是**主仓库**，
 > GitHub [`wxgoo/audiobook-src`](https://github.com/wxgoo/audiobook-src) 是自动镜像（每半小时单向同步 `master` 与标签）。
@@ -46,12 +46,12 @@ docker compose up -d
 第 1 步导入镜像。`gunzip -c ... | docker load` 是「解压 + 导入」一步做完，
 离线包命名口径：`mybooks-image-<版本>-full-autosplit.tar.gz` 是含 AI 助手 / 语音依赖的
 完整镜像（与 `deploy/` 的 `MYBOOKS_IMAGE` tag 一致）；打包与换号流程见
-[`docs/4.8.0-build.03-交付与生产验证.md`](docs/4.8.0-build.03-交付与生产验证.md)。
+[`docs/4.8.0-build.04-交付与生产验证.md`](docs/4.8.0-build.04-交付与生产验证.md)。
 
 别先 `gunzip` 出 2.4GB 中间文件白占磁盘：
 
 ```sh
-gunzip -c mybooks-image-4.8.0-build.03-full-autosplit.tar.gz | docker load
+gunzip -c mybooks-image-4.8.0-build.04-full-autosplit.tar.gz | docker load
 ```
 
 第 2 步**照常**改 `.env`（这一步不能省），第 3 步照常 `docker compose up -d`：
@@ -62,7 +62,7 @@ vi .env
 docker compose up -d
 ```
 
-包里已带好 `ghcr.io/wxgoo/audiobooks:4.8.0-build.03` 与 `latest` 两个标签，
+包里已带好 `ghcr.io/wxgoo/audiobooks:4.8.0-build.04` 与 `latest` 两个标签，
 **不用再 `docker tag`**；本地有同名 tag，Docker 就不再联网拉，
 compose 和 `.env` **一个字都不用改**（还是写着那个 GHCR 名字，但走的是本地镜像）。
 
@@ -72,7 +72,7 @@ compose 和 `.env` **一个字都不用改**（还是写着那个 GHCR 名字，
 | --- | --- |
 | `DATA_DIR` | 数据目录的**绝对路径**，空目录即可；不能是程序目录本身 |
 | `PUID` / `PGID` | SSH 里 `id 你的用户名` 查到的 uid/gid；填错会「上传不了书 / 设置存不下 / 封面不显示」 |
-| `IMAGE_TAG` | **别动**，已是 `ghcr.io/wxgoo/audiobooks:4.8.0-build.03` |
+| `IMAGE_TAG` | **别动**，已是 `ghcr.io/wxgoo/audiobooks:4.8.0-build.04` |
 
 端口冲突改 `HTTP_PORT`（默认 9800）；不需要 HTTPS 就删掉 compose 里 8443 那行。
 
@@ -101,7 +101,7 @@ docker run -d --name mybooks --restart always \
   --security-opt seccomp:unconfined \
   -v /你的/数据目录:/data -p 9800:80 -p 8443:443 \
   -e PUID=$(id -u) -e PGID=$(id -g) -e TZ=Asia/Shanghai \
-  ghcr.io/wxgoo/audiobooks:4.8.0-build.03
+  ghcr.io/wxgoo/audiobooks:4.8.0-build.04
 ```
 
 参数与 compose 一一对应：`-v ...:/data` ↔ `volumes`、`-p` ↔ `ports`、`-e` ↔ `environment`。
@@ -157,7 +157,7 @@ docker compose start
 
 ## 和上游的区别
 
-基线：**跟随上游 `4.8.0`**（当前版本 `4.8.0-build.03`）。上游 `4.7.0 → 4.8.0` 共
+基线：**跟随上游 `4.8.0`**（当前版本 `4.8.0-build.04`）。上游 `4.7.0 → 4.8.0` 共
 99 提交 / 141 文件，本轮按 [跟随上游 4.8.0 判定报告](docs/跟随上游-4.8.0-判定报告.md)
 做文件级三方比对 + 逐条判定——与上游没有共同祖先，不做整体合并。
 
@@ -253,11 +253,11 @@ cd app && npm run generate
 
 版本号 = **`<上游 mybooks 已发布 tag>-build.<该基线上的第几次本地构建>`**。
 
-当前：**`4.8.0-build.03`** —— 上游基线 `4.8.0`，该基线上的第 03 次本地构建。
+当前：**`4.8.0-build.04`** —— 上游基线 `4.8.0`，该基线上的第 04 次本地构建。
 
 | 情况 | 版本号怎么变 |
 |---|---|
-| 只改本地代码 | 构建号 +1（`4.8.0-build.03` → `4.8.0-build.03`） |
+| 只改本地代码 | 构建号 +1（`4.8.0-build.04` → `4.8.0-build.04`） |
 | **上游正式发 tag 且我们按主题合入** | **整体改号**：基线段跟上游走、构建号在新基线上**从 1 重新起算**（`4.7.0-build.11` → `4.8.0-build.01`） |
 | 上游只发了 `develop`、没发 tag | **不跟号**（避免与上游未来正式发布的内容脱节） |
 
@@ -265,7 +265,7 @@ cd app && npm run generate
 构建号在同一基线内不得递减。改号只用一条命令，别手工改单个文件：
 
 ```sh
-python3 scripts/check-version-lock.py --set 4.8.0-build.03
+python3 scripts/check-version-lock.py --set 4.8.0-build.04
 ```
 
 > 旧的 `4.8.x` 号段已封存，与当前基线是纯号段重置，不对应任何版本先后关系。

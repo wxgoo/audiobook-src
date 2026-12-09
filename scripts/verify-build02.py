@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""4.8.0-build.03 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
+"""4.8.0-build.04 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
 
 用途：
   1) 打包机 / NAS / 容器里都能直接跑：python3 scripts/verify-build02.py

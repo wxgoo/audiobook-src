@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# repack-delivery.sh —— 重打包 4.8.0-build.03 的完整离线交付物
+# repack-delivery.sh —— 重打包 4.8.0-build.04 的完整离线交付物
 #
 # 用途：源码仓库改号到新版本后，deploy/、onekey-install.sh、manifest 的引用
 #       已经指向新包名，但 mybooks-image-<版本>-full-autosplit.tar.gz 这个
