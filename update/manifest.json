@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "revision": "4.8.0-build.02",
-  "base_revision": "4.8.0-build.01",
-  "version": "4.8.0-build.02",
-  "date": "2026-12-06",
-  "summary": "复核上游的上游 talebook v26.12.04 后的追加修订：移植邀请凭证轮换安全修复，OPDS 2.0 保留单实现并吸收 4 项标准特性；沿用 mybooks 4.8.0 基线的全部改动",
+  "revision": "4.8.0-build.03",
+  "base_revision": "4.8.0-build.02",
+  "version": "4.8.0-build.03",
+  "date": "2026-12-10",
+  "summary": "跟随上游 mybooks 4.8.0 tag 之后的修正：接通 OPDS 匿名开关（ours 死开关修复）+ 封面 401 Basic 挑战 + bcrypt 登录兼容；沿用 4.8.0 基线的全部改动",
   "notes": [
     "本轮仅改后端 Python 与文档：app/dist 不含本轮代码，无需重建前端产物；但版本改号涉及镜像 tag，仍建议整包部署",
     "安全修复（talebook 4183c490 / TB-527 / #1085）：重新启用私人图书馆或换访问码时轮换 INVITE_GRANT_VERSION，此前签发的 invited cookie 立即失效；兼容升级前的纯时间戳 cookie",
@@ -17,14 +17,19 @@
     "镜像本体须在具备 Docker 的环境执行 scripts/repack-delivery.sh 生成（含 sha256 与 deploy-stack.tar.gz）；本机 Windows 无 Docker、WSL 调用被沙箱策略拦截，未生成 1.3GB 镜像包，生成前请勿直接部署",
     "新增 conf/nginx/mybooks.conf 的 /opds2/ 专用段：通用段 expires $get_expires 会盖掉后端 Cache-Control: private, no-cache，单独放行上游头才能满足生产验收；该文件经 Dockerfile COPY 进 /etc/nginx/conf.d/，属容器系统层，必须整包换镜像",
     "新增 scripts/verify-build02.py（纯标准库契约自测）、scripts/verify-production-build02.sh（NAS 实机验收）、docs/4.8.0-build.02-交付与生产验证.md、docs/交付包-从这里开始.md",
-    "本次为 4.8.0-build.02 的交付侧修订：运行期版本与镜像 tag 不变，不新增 tag；实机生产验证（旧 invited 凭证失效、/opds2 响应头与 metadata）待 NAS 换镜像后按验收文档执行"
+    "本次为 4.8.0-build.02 的交付侧修订：运行期版本与镜像 tag 不变，不新增 tag；实机生产验证（旧 invited 凭证失效、/opds2 响应头与 metadata）待 NAS 换镜像后按验收文档执行",
+    "【build.03 新增】OPDS 匿名开关接线修复：ours 早前导出漏掉了上游 4.8.0 tag 就有的两处接线——base.py should_be_logged_in() 的 from=opds 封面/目录匿名放行、opds.py check_opds_enabled() 的 ENABLE_OPDS_AUTH 让路；此前管理员勾选「OPDS 不需登录」实为死开关，本轮接通",
+    "【build.03 新增】跟随上游 0e4cb7c8：OPDS feed 的封面/缩略图（带 from=opds）回 401 时补 WWW-Authenticate: Basic 挑战，阅读器可用订阅账号自动补图；普通 /get/* 仍无挑战，网页 <img> 不弹登录框；opds.py 与 opds2.py 的封面 URL 已补 from=opds 参数",
+    "【build.03 新增】跟随上游 3713a083：Reader.get_secure_password / get_active_code 支持 bcrypt 哈希（salt=__bcrypt__），旧 sha256(salt+sha256(pwd)) 完全兼容；requirements.txt 加 bcrypt（镜像已含 4.3.0）",
+    "【build.03 判定不跟随】书栈收书稳定性大改（ours 有自有 retry 机制，差异 99 行）、v4.8.1 权限加固（1500+ 行/26 文件，且 4.8.1 撞本 fork 封存号段）——见判定报告新增章节",
+    "本轮仅改后端 Python（base.py/opds.py/opds2.py/models.py）与文档/部署引用；app/dist 不含本轮代码，无需重建前端产物；nginx 配置未变，镜像 tag 改号仍需整包部署"
   ],
   "requires_dist": true,
   "hotfixable": false,
   "dist_hotfixable": false,
   "dist_files": [],
   "dist_deleted": [],
-  "reason": "本轮改动为后端 Python + nginx 容器系统层（conf/nginx/mybooks.conf 的 /opds2/ 专用段）+ 文档 + 部署引用改号；不在页内热更白名单内，且 nginx 配置只随镜像分发，请整包换镜像部署；前端 app/dist 不含本轮代码，无需重建",
+  "reason": "本轮改动为后端 Python（OPDS 匿名接线 + 401 Basic 挑战 + bcrypt 兼容）+ 部署引用改号 + 文档；不在页内热更白名单内，请整包换镜像部署；前端 app/dist 不含本轮代码，无需重建。nginx 配置与 build.02 相同（/opds2/ 专用段已在内）",
   "files": [],
   "changed": {
     "hotfix": [],
@@ -45,14 +50,15 @@
       "scripts/verify-build02.py",
       "scripts/verify-production-build02.sh",
       "docs/4.8.0-build.02-交付与生产验证.md",
-      "docs/交付包-从这里开始.md"
+      "docs/交付包-从这里开始.md",
+      "docs/4.8.0-build.03-上游修正跟随判定.md"
     ],
     "ignored": []
   },
   "deploy_commands": [
     "cd /volume1/docker/audiobook && git pull",
-    "sh scripts/repack-delivery.sh        # 需在带 Docker 的 WSL2/NAS 执行，生成离线镜像包与 deploy-stack.tar.gz",
-    "cd ../delivery-4.8.0-build.02 && bash onekey-install.sh",
+    "sh scripts/repack-delivery.sh        # 需在带 Docker 的 WSL2/NAS 执行，生成 build.03 离线镜像包与 deploy-stack.tar.gz",
+    "cd ../delivery-4.8.0-build.03 && bash onekey-install.sh",
     "sh verify-production-build02.sh     # 生产验收，详见 docs/4.8.0-build.02-交付与生产验证.md"
   ]
 }

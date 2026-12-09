@@ -3,13 +3,13 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.02`**。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.03`**。
 上游基线：mybooks tag `4.8.0`（2026-12-04，commit `4250c79`）。
-包名与运行期版本同值：`4.8.0-build.02`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+包名与运行期版本同值：`4.8.0-build.03`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
 上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
 
 > 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
-> 当前交付点请看最新的 `4.8.0-build.02` 及 `master`。
+> 当前交付点请看最新的 `4.8.0-build.03` 及 `master`。
 
 > **发布标签（别拉错）**：`4.6.0-build.27` 这个 tag 停在 2026-11-08 的首版交付点（`a5019c6`，
 > 相当于 `-r0`），**不含 r8~r15 的任何修复**（含 `_nuxt/*.js` 全 404 那次事故的根因修复）。
@@ -20,6 +20,29 @@
 
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
+
+## 4.8.0-build.03（2026-12-10，**跟随 mybooks 4.8.0 tag 之后的修正**，后端 Python + 文档）
+
+复核 12/6 之后两个上游的新动作：mybooks `v4.8.0` 分支 12 条修正 + 新 `v4.8.1` 分支安全加固，
+talebook master（`v26.12.04` 之后）一批 fix。**两个上游都没有发新的正式 tag**，故沿用 4.8.0 基线，
+作为第 3 次本地构建。逐条判定见 [`docs/4.8.0-build.03-上游修正跟随判定.md`](docs/4.8.0-build.03-上游修正跟随判定.md)。
+
+- **OPDS 匿名开关接线修复**（ours 既有缺陷）：ours 早前导出漏掉了上游 4.8.0 tag 就有的两处接线，
+  管理员勾选「OPDS 不需登录」（`OPDS_ALLOW_ANONYMOUS`）实为**死开关**。本轮补齐
+  `base.py:should_be_logged_in()` 的 `from=opds` 封面/目录匿名放行、`opds.py:check_opds_enabled()`
+  的 `ENABLE_OPDS_AUTH` 让路，OPDS 1.x/2.0 的封面缩略图 URL 补 `&from=opds`。
+- **OPDS 封面 401 Basic 挑战**（上游 `0e4cb7c8`）：`from=opds` 的封面/缩略图回 401 时补
+  `WWW-Authenticate: Basic realm="MyBooks"`，阅读器可用订阅账号自动补图；普通 `/get/*`
+  保持无挑战 401，网页 `<img>` 不弹登录框。
+- **bcrypt 登录兼容**（上游 `3713a083`）：`Reader.get_secure_password()` / `get_active_code()`
+  支持 `salt=__bcrypt__` 新模型，旧 sha256 完全兼容；requirements 加 bcrypt（镜像已含 4.3.0）。
+- **判定不跟随**：书栈收书稳定性大改（ours 有自有 retry，差异 99 行）、v4.8.1 权限加固
+  （1500+ 行/26 文件，且 4.8.1 撞封存号段）、前端样式微调（ours 的 dist 是定制构建）、
+  talebook master（无新 tag、两套骨架）。
+- **验证**：容器内 `tests/test_opds_anonymous_build03.py` 10 passed、版本锁 13 passed、
+  邀请凭证 11 passed；`test_require_login.py` 76 passed + 1 既有 fixture 债（与本轮无关）。
+- 版本锁 `--set 4.8.0-build.03` 已统一改全部载体；部署引用（deploy/、onekey、manifest）同步改号。
+  镜像 tag `mybooks:4.8.0-build.03-full-autosplit`，不新增 git tag（交付侧修订只推 master）。
 
 ## 4.8.0-build.02（2026-12-06，**复核 talebook `v26.12.04` 后的追加修订**，仅后端 Python + 文档）
 

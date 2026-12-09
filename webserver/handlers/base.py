@@ -752,7 +752,17 @@ class BaseHandler(web.RequestHandler):
                 bid, fmt = filename.split(".", 1)
                 if self.parse_download_sign(self.get_argument("dl", ""), bid, fmt):
                     return False
+        # 【跟随上游 4.8.0 / 0e4cb7c8】OPDS 匿名模式：feed 里的封面/缩略图带
+        # from=opds，管理员勾选「OPDS 不需登录」时允许匿名取图。ours 早前导出时
+        # 漏掉了这段接线，导致 OPDS_ALLOW_ANONYMOUS 开关一直是"死"的。只放行
+        # 封面/缩略图本身，/get/extract 等正文入口仍按各自授权或登录闸处理。
+        if self.get_argument("from", "") == "opds" and _SHARE_COVER_PATH_RE.match(path):
+            if modules_module.opds_anonymous_allowed(CONF):
+                return False
         if path.startswith("/opds") or self.is_opds_acquisition(path):
+            # 匿名开关优先于站点级必须登录，给只能填订阅地址的设备用。
+            if modules_module.opds_anonymous_allowed(CONF):
+                return False
             self.set_header("WWW-Authenticate", 'Basic realm="MyBooks"')
             self.set_status(401)
             raise web.Finish()
@@ -761,6 +771,11 @@ class BaseHandler(web.RequestHandler):
             self.set_status(200)
             raise web.Finish()
         if path.startswith("/get/"):
+            # 【跟随上游 0e4cb7c8】OPDS 封面的 401 补 Basic 挑战，让按标准 401
+            # 重试的阅读器用订阅账号自动补图；普通 /get/* 保持无挑战的 401，
+            # 避免网页 <img> 遇到挑战弹登录框。
+            if self.get_argument("from", "") == "opds" and _SHARE_COVER_PATH_RE.match(path):
+                self.set_header("WWW-Authenticate", 'Basic realm="MyBooks"')
             self.set_status(401)
             raise web.Finish()
         # path 上面已归一化尾斜杠：/wap/ 会变成 /wap，所以必须同时覆盖无斜杠入口，

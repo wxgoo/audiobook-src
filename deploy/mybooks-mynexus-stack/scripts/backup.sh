@@ -33,7 +33,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DATA_DIR=${DATA_DIR:-/volume1/docker/audiobook-data}
 BACKUP_ROOT=${BACKUP_ROOT:-/volume1/docker/audiobook-backup}
 APP_CONTAINER=${APP_CONTAINER:-mybooks}
-BACKUP_IMAGE=${BACKUP_IMAGE:-mybooks:4.8.0-build.02-full-autosplit}
+BACKUP_IMAGE=${BACKUP_IMAGE:-mybooks:4.8.0-build.03-full-autosplit}
 RUNNER=${RUNNER:-auto}                 # auto | docker | local
 DOCKER_USER=${DOCKER_USER:-0:0}
 TZ=${TZ:-Asia/Shanghai}
@@ -65,7 +65,7 @@ usage() {
   DATA_DIR=/volume1/docker/audiobook-data
   BACKUP_ROOT=/volume1/docker/audiobook-backup
   APP_CONTAINER=mybooks
-  BACKUP_IMAGE=mybooks:4.8.0-build.02-full-autosplit    # docker 运行器使用的镜像
+  BACKUP_IMAGE=mybooks:4.8.0-build.03-full-autosplit    # docker 运行器使用的镜像
   RUNNER=auto                          # auto | docker | local
   KEEP_DAILY=7  KEEP_WEEKLY=4  KEEP_MONTHLY=6
   EXCLUDE_DIRS=cache,log,.backup-tmp

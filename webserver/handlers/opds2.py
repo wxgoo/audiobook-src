@@ -221,9 +221,9 @@ def publication(item, db, updated, prefix):
     })
 
     images = [
-        {"href": "%s/get/thumb_240_320/%s.jpg?size=240x320" % (prefix, bid),
+        {"href": "%s/get/thumb_240_320/%s.jpg?size=240x320&from=opds" % (prefix, bid),
          "type": "image/jpeg", "rel": REL_IMAGE},
-        {"href": "%s/get/thumb_120_200/%s.jpg?size=120x200" % (prefix, bid),
+        {"href": "%s/get/thumb_120_200/%s.jpg?size=120x200&from=opds" % (prefix, bid),
          "type": "image/jpeg", "rel": REL_THUMB},
     ]
 

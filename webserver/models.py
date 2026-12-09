@@ -5,6 +5,8 @@ import datetime
 import sys
 import hashlib
 import logging
+
+import bcrypt
 import re
 import time
 import json
@@ -423,6 +425,14 @@ class Reader(Base, SQLAlchemyMixin):
         return p
 
     def get_secure_password(self, raw_password):
+        # 【跟随上游 3713a083】支持 bcrypt 哈希；旧 sha256(salt+sha256(pwd)) 不变。
+        if self.salt == "__bcrypt__":
+            try:
+                if bcrypt.checkpw(raw_password.encode("UTF-8"), self.password.encode("UTF-8")):
+                    return self.password
+            except ValueError:
+                logging.warning("invalid bcrypt hash for user[%s]", self.id)
+            return ""
         p1 = hashlib.sha256(raw_password.encode("UTF-8")).hexdigest()
         p2 = hashlib.sha256((self.salt + p1).encode("UTF-8")).hexdigest()
         return p2
@@ -443,7 +453,10 @@ class Reader(Base, SQLAlchemyMixin):
             )
 
     def get_active_code(self):
-        return self.get_secure_password(self.create_time.strftime("%Y-%m-%d %H:%M:%S"))
+        # 【跟随上游 3713a083】bcrypt 用户按空 salt 计算，不再走旧 salting。
+        p1 = hashlib.sha256(self.create_time.strftime("%Y-%m-%d %H:%M:%S").encode("UTF-8")).hexdigest()
+        salt = self.salt if self.salt != "__bcrypt__" else ""
+        return hashlib.sha256((salt + p1).encode("UTF-8")).hexdigest()
 
     def get_social_username(self, si):
         for k in ["username", "login"]:
