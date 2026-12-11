@@ -5,7 +5,7 @@
 # 在 NAS 宿主机执行（需 docker / curl / python3）：
 #   sh scripts/verify-production-build02.sh
 #   BASE_URL=https://nas.ip:8443 OPDS_AUTH='opdsuser:pass' sh scripts/verify-production-build02.sh
-#   CONTAINER=mybooks VER=4.8.0-build.04 sh scripts/verify-production-build02.sh
+#   CONTAINER=mybooks VER=4.8.0-build.05 sh scripts/verify-production-build02.sh
 #
 # 覆盖两项重点：
 #   A. /opds2 的 Cache-Control: private, no-cache 与 metadata 分页字段
@@ -19,7 +19,7 @@ set -uo pipefail
 BASE_URL=${BASE_URL:-http://127.0.0.1:9800}
 CONTAINER=${CONTAINER:-mybooks}
 OPDS_AUTH=${OPDS_AUTH:-}          # 站点开启 OPDS 认证时填 user:pass
-VER=${VER:-4.8.0-build.04}
+VER=${VER:-4.8.0-build.05}
 FEED_PATH=${FEED_PATH:-}          # 空书库时手动指定分页端点，如 /opds2/nav/<hex>
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=${REPO:-$(cd "$SCRIPT_DIR/.." && pwd)}
@@ -170,7 +170,7 @@ step "仍需人工确认（脚本无法替代）"
 cat <<'TIP'
   1) 【重点】重新启用私人图书馆后，旧 invited 凭证立即失效：
      见 docs/4.8.0-build.02-交付与生产验证.md 第 3 节（两个浏览器会话 + 管理员改设置）。
-  2) 「版本与更新」页显示 4.8.0-build.04，且提示需整包部署（requires_dist=true）。
+  2) 「版本与更新」页显示 4.8.0-build.05，且提示需整包部署（requires_dist=true）。
   3) 邮箱收书设置可保存、书籍关联弹窗可打开（4.8.0 新功能前端产物）。
 TIP
 

@@ -2,7 +2,7 @@
 
 这次的安装器已**重写并端到端验证**：全新安装、老用户迁移两种场景都在沙箱真实跑过，容器能正常启动、设置自动填好、两容器互通。不用再逐个踩坑。
 
-> 当前交付版本 **`4.8.0-build.04`**：镜像 tag `mybooks:4.8.0-build.04-full-autosplit`。
+> 当前交付版本 **`4.8.0-build.05`**：镜像 tag `mybooks:4.8.0-build.05-full-autosplit`。
 > 离线镜像包由源码仓库的 `scripts/repack-delivery.sh` 在 WSL2 / NAS（需 Docker）生成；
 > 换镜像后用 `onekey-install.sh` **强制重建容器**，并按
 > `docs/4.8.0-build.02-交付与生产验证.md` 做生产验收。本页的手动步骤是备用路径。
@@ -12,7 +12,7 @@
 | 文件                                         | 作用                                   |
 | ------------------------------------------ | ------------------------------------ |
 | `deploy-stack.tar.gz`             | 部署包（compose + .env + 设置 + 安装器）       |
-| `mybooks-image-4.8.0-build.04-full-autosplit.tar.gz` | MyBooks 完整镜像（约 1.3GB，含 AI 助手依赖 + 语音输入） |
+| `mybooks-image-4.8.0-build.05-full-autosplit.tar.gz` | MyBooks 完整镜像（约 1.3GB，含 AI 助手依赖 + 语音输入） |
 | `mynexus-image-latest.tar.gz`              | MyNexus 镜像（570MB）                    |
 
 > 群晖直连 Docker Hub 常有 x509 证书错误，所以两个镜像都用离线包导入，不要在线 pull。
@@ -39,7 +39,7 @@ vi .env                                  # 只需确认/填这几项，见下方
 ## .env 需要确认的项
 
 ```ini
-MYBOOKS_IMAGE=mybooks:4.8.0-build.04-full-autosplit  # 别改成其它 tag
+MYBOOKS_IMAGE=mybooks:4.8.0-build.05-full-autosplit  # 别改成其它 tag
 DATA_DIR=/volume1/docker/audiobook-data      # 绝对路径；新用户用默认即可，脚本会自动建
 # ★ MyNexus AI 解析数据/配置目录：绝对路径，默认在 DATA_DIR 下面、不在 deploy-stack 里。
 #   升级改名 deploy-stack.old 不再丢数据；一般不用改。
@@ -106,7 +106,7 @@ docker compose -f ~/docker/mybooks-mynexus-stack/docker-compose.yml ps
 两个镜像包和部署包都带 `.sha256`，传输后可先校验：
 
 ```sh
-sha256sum -c mybooks-image-4.8.0-build.04-full-autosplit.tar.gz.sha256
+sha256sum -c mybooks-image-4.8.0-build.05-full-autosplit.tar.gz.sha256
 sha256sum -c mynexus-image-latest.tar.gz.sha256
 sha256sum -c deploy-stack.tar.gz.sha256
 ```

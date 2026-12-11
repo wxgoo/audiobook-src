@@ -3,13 +3,13 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.04`**。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.05`**。
 上游基线：mybooks tag `4.8.0`（2026-12-04，commit `4250c79`）。
-包名与运行期版本同值：`4.8.0-build.04`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+包名与运行期版本同值：`4.8.0-build.05`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
 上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
 
 > 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
-> 当前交付点请看最新的 `4.8.0-build.04` 及 `master`。
+> 当前交付点请看最新的 `4.8.0-build.05` 及 `master`。
 
 > **发布标签（别拉错）**：`4.6.0-build.27` 这个 tag 停在 2026-11-08 的首版交付点（`a5019c6`，
 > 相当于 `-r0`），**不含 r8~r15 的任何修复**（含 `_nuxt/*.js` 全 404 那次事故的根因修复）。
@@ -20,6 +20,28 @@
 
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
+
+## 4.8.0-build.05（2026-12-12，**修复系统设置保存按钮完全无响应**，前端 + 全载体改号）
+
+**现象**：NAS 上 4.8.0-build.04，系统设置页改任意配置项后点「保存设置」完全没反应——
+按钮不转圈、不弹提示、请求根本没发出去。
+
+**根因**：`app/src/pages/admin/settings.vue` 的 `saveSettings()` 在发请求前读取
+`this.scanIgnoreDirProblems`，紧接着访问 `ignoreProblems.invalid.length`；但这个 computed
+**在 4.8.0 跟随上游时的三方合并中丢了「定义处」**（「使用处」被自动合并进来，定义块在冲突里
+被覆盖），于是值为 `undefined`，读 `.invalid` 直接抛 `TypeError`，函数在第一道守卫就中断。
+与后端写盘、白名单键、请求体都无关。线上 `app/dist` 里该符号同样只有使用、没有定义。
+
+**修复**：
+- 补回 `scanIgnoreDirProblems()` computed，规则复用 `ScanIgnoreDirsEditor.vue` 已导出的
+  `isInvalidScanIgnoreDirName()`，与界面上的非法名/重名提示口径完全一致；
+- 顺带补上 `saveQueued` 的消费：此前保存期间再点保存只置 `saveQueued=true` 却无人消费，
+  第二次修改会被静默丢弃；现在 `finally` 里请求结束后用最新状态补存一次；
+- 前端 `dist` 整体重建（790 文件 / 100M），确认新 chunk 同时含定义与使用；
+- 版本锁 `--set 4.8.0-build.05` 统一全部载体，部署引用 / manifest / 验收脚本同步。
+
+**验证**：`eslint` 对 `settings.vue` 通过；`nuxt generate --spa` 构建成功；新 dist 中
+`scanIgnoreDirProblems:function` 定义存在、`saveQueued` 在 `finally` 被消费。
 
 ## 4.8.0-build.04（2026-12-10，**逐条质量对比后跟随的安全修复**，后端 Python + 文档）
 

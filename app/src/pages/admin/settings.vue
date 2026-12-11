@@ -1385,7 +1385,9 @@ import ReadingRangeDialog from "~/components/ReadingRangeDialog.vue";
 import BookNavEditor, { createCategory } from "~/components/BookNavEditor.vue";
 import ReaderDictEditor from "~/components/ReaderDictEditor.vue";
 import HomepageCardsEditor from "~/components/HomepageCardsEditor.vue";
-import ScanIgnoreDirsEditor from "~/components/ScanIgnoreDirsEditor.vue";
+import ScanIgnoreDirsEditor, {
+  isInvalidScanIgnoreDirName,
+} from "~/components/ScanIgnoreDirsEditor.vue";
 import draggable from "vuedraggable";
 import { normalizeHomepageConfig } from "~/utils/homepage";
 import { normalizeFriendType } from "~/utils/friendMeta";
@@ -3556,6 +3558,25 @@ export default {
         ? this.$t("settings.save_confirm_message_autoreload")
         : this.$t("settings.save_confirm_message_no_autoreload");
     },
+    // 扫描忽略目录的非法名 / 重名校验。saveSettings() 在发请求前直接读这个 computed，
+    // 4.8.0 跟随上游时「使用处」被合并进来、但这里的「定义」在冲突中被丢掉，导致
+    // 读 undefined.invalid 抛 TypeError —— 请求根本没发出去，表现为「点保存完全没反应」。
+    // 规则与 ScanIgnoreDirsEditor.vue 的 problems 完全一致，直接复用它的校验函数。
+    scanIgnoreDirProblems() {
+      const invalid = [];
+      const counts = {};
+      for (const raw of this.scanIgnoreDirs || []) {
+        const name = (raw || "").trim();
+        if (!name) continue;
+        if (isInvalidScanIgnoreDirName(name)) {
+          invalid.push(name);
+          continue;
+        }
+        counts[name] = (counts[name] || 0) + 1;
+      }
+      const duplicates = Object.keys(counts).filter((k) => counts[k] > 1);
+      return { invalid, duplicates };
+    },
     bookNavDuplicateNames() {
       const counts = {};
       this.bookNavList.forEach((cat) => {
@@ -4207,6 +4228,12 @@ export default {
         this.$alert("success", msg);
       }).finally(() => {
         this.saving = false;
+        // 保存期间又点了保存：此前只置 saveQueued=true 却没人消费，第二次的修改
+        // 会被静默丢弃（表现为「点了没反应」）。当前请求结束后用最新状态补存一次。
+        if (this.saveQueued) {
+          this.saveQueued = false;
+          this.saveSettings();
+        }
       });
     },
     // 反馈二维码上传：复用作者头像那套 multipart 接口形态（字段名 qr_data），
