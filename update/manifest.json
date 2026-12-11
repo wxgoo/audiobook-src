@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": "4.8.0-build.05",
+  "revision": "4.8.0-build.06",
   "base_revision": "4.8.0-build.03",
-  "version": "4.8.0-build.05",
+  "version": "4.8.0-build.06",
   "date": "2026-12-10",
   "summary": "修正权限绕过漏洞：属主判断传错 user_id（任何可编辑用户可改删他人书籍）、Basic/播客 token 未校验 can_login、有声书未对齐阅读/下载权限；接通邮件 SITE_URL 死开关。上游 8007e253 认证加固判定不跟随（ours 已有更优的 login_guard）。",
   "notes": [
@@ -65,7 +65,7 @@
   "deploy_commands": [
     "cd /volume1/docker/audiobook && git pull",
     "sh scripts/repack-delivery.sh        # 在带 Docker 的 WSL2/NAS 执行，生成 build.04 离线包",
-    "cd ../delivery-4.8.0-build.05 && bash onekey-install.sh",
+    "cd ../delivery-4.8.0-build.06 && bash onekey-install.sh",
     "sh verify-production-build02.sh     # 生产验收（默认版本已同步 build.04）"
   ]
 }

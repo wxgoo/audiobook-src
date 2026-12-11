@@ -62,6 +62,12 @@ export default {
     // iframe 塌成一条缝。之后随内容高度增长，交给宿主页面自己的滚动条，不再让工具页面在
     // 自己的 iframe 里出现内部滚动条。
     iframeHeight: 'calc(100vh - 64px)',
+    // bridge.confirm() 的确认框状态：工具可能连着发多个请求，用队列串行展示，
+    // 每弹一个就把队首移到 confirmRequest 上。上游 4.8.0 的 data 字段，
+    // 4.8.0 跟随合并时定义丢失（ours 模板与 onBridgeMessage 接线仍在），此处补回。
+    confirmDialog: false,
+    confirmRequest: { requestId: '', title: '', message: '', confirmText: '', cancelText: '', color: '' },
+    confirmQueue: [],
     ssr_loaded: false,
   }),
   head() {

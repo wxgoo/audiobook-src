@@ -230,7 +230,31 @@ function analyzeVue(vueText) {
     refs.get(name).push(line);
   });
 
-  return { defs, refs };
+  // 3) 模板里的裸标识符引用（v-for / :prop / {{ }}）—— Vue 模板里 this. 是省略的，
+  //    只扫 script 会漏掉这类依赖（实际踩过：convertSourceFormats 只在模板出现）。
+  //    模板引用单独放 templateRefs：即便命中也不当 ERROR，只作 WARN 提示人工确认，
+  //    因为模板里大量局部变量 / 过滤器 / 全局组件名会误报。
+  const templateRefs = new Set();
+  const tplMatch = vueText.match(/<template\b[^>]*>([\s\S]*?)<\/template>/i);
+  if (tplMatch) {
+    const tpl = tplMatch[1];
+    // v-for="x in someExpr" / :disabled="call(...)" / {{ expr }} 里出现的可疑标识符
+    const patterns = [
+      /\bin\s+([A-Za-z_$][\w$]*)/g,
+      /:\s*[\w.-]+\s*=\s*"([A-Za-z_$][\w$]*)/g,
+      /\{\{\s*([A-Za-z_$][\w$]*)/g,
+    ];
+    for (const re of patterns) {
+      let m;
+      while ((m = re.exec(tpl))) {
+        const name = m[1];
+        if (GLOBAL_PREFIXES.some((p) => name.startsWith(p))) continue;
+        templateRefs.add(name);
+      }
+    }
+  }
+
+  return { defs, refs, templateRefs };
 }
 
 // ---------------------------------------------------------------- 取文件
@@ -350,6 +374,25 @@ function main() {
                   '可能是 mixin / 动态挂载，请人工确认',
         });
       }
+    }
+
+    // 模板裸标识符：只扫 <template> 无法用 AST 精确判定，命中「输入版本有定义、
+    // 合并后丢失」时给 WARN（模板盲区提示）；不升 ERROR 以免局部变量误报阻断合并。
+    for (const sym of merged.templateRefs) {
+      if (merged.defs.has(sym)) continue;
+      if (!inputDefs.has(sym)) continue;
+      // 已经作为 this.X 报过 ERROR 的不要重复报
+      if (report.errors.some((e) => e.path === rel && e.symbol === sym)) continue;
+      if (report.warnings.some((w) => w.path === rel && w.symbol === sym &&
+                               w.kind === 'template_definition_lost')) continue;
+      report.warnings.push({
+        path: rel,
+        symbol: sym,
+        kind: 'template_definition_lost',
+        defined_in: defSource.get(sym),
+        detail: '<template> 里引用了 ' + sym + ' 但合并后无定义；该定义在输入版本 ' +
+                defSource.get(sym) + ' 中存在。模板引用不走 this.，请人工确认是否也被合并丢失',
+      });
     }
   }
 

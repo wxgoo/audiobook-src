@@ -142,6 +142,30 @@ def test_new_issue_not_hidden_by_baseline(tmp_path):
     assert "brand_new_symbol" in r.stdout
 
 
+def test_template_only_reference_is_warned(tmp_path):
+    """模板里的裸标识符（v-for / :prop / {{}}）不走 this.，丢了定义要给 WARN。"""
+    base = """<template><div v-for="x in convertSourceFormats" :key="x">{{ convertSourceFormats }}</div></template>
+<script>
+export default {
+  computed: {
+    convertSourceFormats() { return ['epub']; },
+  },
+};
+</script>
+"""
+    merged = """<template><div v-for="x in convertSourceFormats" :key="x">{{ convertSourceFormats }}</div></template>
+<script>
+export default {
+  computed: {},
+};
+</script>
+"""
+    roots = write_roles(tmp_path, theirs=base, merged=merged)
+    r = run_guard(roots)
+    assert r.returncode == 0, r.stdout + r.stderr  # 模板盲区只 WARN，不阻断
+    assert "template_definition_lost" in r.stdout or "convertSourceFormats" in r.stdout
+
+
 def test_vue_globals_are_not_reported(tmp_path):
     """this.$t / this._data 是 Vue 全局/内部属性，不该误报。"""
     text = """<template><div/></template>

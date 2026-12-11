@@ -3188,6 +3188,9 @@ export default {
     settings: {},
     aiPromptDefault: "",
     settingsLoaded: false,
+    // 上游 4.7.0/4.8.0 的 data 字段；save() 的 effectKeys 遍历 off/on，补回避免读 undefined。
+    // 本项目后端已不回传 module_switches，实际生效的键由 MODULE_SETTING_KEYS 常量兜底。
+    moduleSwitches: { off: {}, on: {} },
     snapshot: {},
     bookNavSnapshot: [],
     savingDefaultReadRange: false,
@@ -3782,7 +3785,12 @@ export default {
     // 避免把 module 标签写错成未登记 id 时整块设置凭空消失且再也改不回来。
     moduleOn(id) {
       if (!id) return true;
-      return this.moduleState[id] !== false;
+      // 上游 4.7.0 用 this.moduleState[id]；ours 已重构为 MODULE_SETTING_KEYS + settings，
+      // moduleState 整套（storedModuleState/visibleGroups）已不存在。改为读当前设置值，
+      // 未登记的 id 一律返回 true，与后端 modules.py 兜底一致。
+      const key = MODULE_SETTING_KEYS[id];
+      if (!key) return true;
+      return this.settings[key] !== false;
     },
     // checkbox_list 里带 requires 的选项：依赖的总开关关闭时置灰且显示为未勾选。
     // 锁定只是显示层的判断，不改写 settings[f.key]：checkboxListInputValue 把锁定项从

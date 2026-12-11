@@ -406,6 +406,31 @@ export default {
                 total_books: '-', ebook_count: '-', physical_count: '-', month_ebook_count: '-', month_physical_count: '-',
             };
         },
+        /** 「本月新增」只展示合计：细分在详情面板里。上游 4.7.0 定义，补回供 statsTargets 使用 */
+        monthNewTotal() {
+            const ebooks = Number(this.stats && this.stats.month_ebook_count) || 0;
+            const physicals = this.allowPhysicalBooks
+                ? (Number(this.stats && this.stats.month_physical_count) || 0)
+                : 0;
+            return ebooks + physicals;
+        },
+        // 统计动效的目标值。null = 数据未到；上游 4.7.0 定义，补回供 statText/rollStats 使用。
+        statsTargets() {
+            if (!this.libraryStats) {
+                return null;
+            }
+            return {
+                total_books: Number(this.libraryStats.total_books) || 0,
+                ebook_count: Number(this.libraryStats.ebook_count) || 0,
+                physical_count: Number(this.libraryStats.physical_count) || 0,
+                month_new: this.monthNewTotal,
+            };
+        },
+        // 首页动效总开关；sys 未加载时按开启处理。上游 4.7.0 定义，补回供 rollStats 使用。
+        homeMotionEnabled() {
+            const sys = this.$store.state.sys;
+            return !sys || sys.home_motion !== false;
+        },
         readingStatsPending() {
             return this.isLoggedIn && !this.$vuetify.breakpoint.xsOnly && !this.readingStatsResolved;
         },
@@ -453,6 +478,12 @@ export default {
         },
     },
     methods: {
+        /** 统计数字加千分位：33274 → 33,274。上游 4.7.0 定义，补回供 statText 使用 */
+        formatNum(value) {
+            const n = Number(value);
+            if (!Number.isFinite(n)) return value;
+            return n.toLocaleString();
+        },
         isSectionEnabled(section) {
             return !this.hiddenSections.has(section);
         },
@@ -831,6 +862,8 @@ export default {
         random_books: [],
         new_books: [],
         social_recommend_books: [],
+        // 首屏三区块加载中标记，供 loadHomeBooks/refreshBooks 防重入。上游 4.7.0 定义，补回。
+        homeBooksLoading: false,
         homepage_booklists: [],
         reading_books: [],
         refreshing: { random: false, new: false },
@@ -848,6 +881,8 @@ export default {
         booklistsLoaded: false,
         deferTimers: [],
         libraryStats: null,
+        // 统计接口失败标记：骨架只在「真的还在加载」时出现，失败改显「—」。上游 4.7.0 定义，补回。
+        statsFailed: false,
         // 受限用户隐藏整个书库统计板块（后端不下发数据，见 loadLibraryStats）
         statsRestricted: false,
         showDetail: false,

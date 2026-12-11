@@ -469,9 +469,9 @@ ensure_image() {
   die "缺少镜像 $tag，且未找到任何离线包（${tars[*]}）。请把离线镜像包放到本目录后重跑。" \
       "  群晖直连 Docker Hub 常有 x509 证书错误，务必用离线包，不要在线 pull。"
 }
-MYBOOKS_TAG="$(env_get MYBOOKS_IMAGE)"; [ -z "$MYBOOKS_TAG" ] && MYBOOKS_TAG="mybooks:4.8.0-build.05-full-autosplit"
+MYBOOKS_TAG="$(env_get MYBOOKS_IMAGE)"; [ -z "$MYBOOKS_TAG" ] && MYBOOKS_TAG="mybooks:4.8.0-build.06-full-autosplit"
 MYNEXUS_TAG="$(env_get MYNEXUS_IMAGE)"; [ -z "$MYNEXUS_TAG" ] && MYNEXUS_TAG="poxenstudio/mynexus:latest"
-ensure_image "$MYBOOKS_TAG" "mybooks-image-4.8.0-build.05-full-autosplit.tar.gz"
+ensure_image "$MYBOOKS_TAG" "mybooks-image-4.8.0-build.06-full-autosplit.tar.gz"
 ensure_image "$MYNEXUS_TAG" "mynexus-image-latest.tar.gz"
 
 # ============ 6. 停旧栈 + 改名（仅迁移）============

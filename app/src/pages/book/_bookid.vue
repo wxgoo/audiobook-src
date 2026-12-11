@@ -2463,6 +2463,27 @@ export default {
                 }
             });
         },
+        // 以下 4 个 computed 均为上游 4.8.0 的定义，4.8.0 三方合并时整段丢失：
+        // 模板的 convertSourceFormats/convertTargetFormats 与 hasBookFormat 都在调用它们。
+        bookFormats() {
+            if (!this.book || !this.book.files) {
+                return [];
+            }
+            return this.book.files.map(file => file.format.toLowerCase());
+        },
+        convertSourceFormats() {
+            return CONVERT_SOURCE_PRIORITY.filter(fmt => this.bookFormats.includes(fmt));
+        },
+        convertTargetFormats() {
+            return CONVERT_RULES[this.convertSource] || [];
+        },
+        // 上游 4.8.0 的 methods，与 convertTargetsFor 同批丢失；模板 :disabled 也调用它，补回。
+        hasBookFormat(format) {
+            return this.bookFormats.includes(format);
+        },
+        convertTargetsFor(source) {
+            return (CONVERT_RULES[source] || []).filter(fmt => !this.hasBookFormat(fmt));
+        },
         onConvertSourceChange() {
             const targets = this.convertTargetsFor(this.convertSource);
             this.convertTarget = targets.length > 0 ? targets[0] : '';

@@ -21,6 +21,37 @@
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
 
+## 4.8.0-build.06（2026-12-12，**补齐 11 处三方合并丢失的历史遗留定义**，前端 + 全载体改号）
+
+**缘起**：build.05 引入的「合并后符号完整性守卫」在真实历史上首轮扫描，除已修的
+`scanIgnoreDirProblems` 外又报出 11 处同类 `definition_lost`（baseline 已豁免、不影响
+build.05 交付）。本轮逐条判定后全部补回，并把 baseline 的 errors 清空——**此后任何一处
+回归都会被守卫阻断**。
+
+**判定口径（不是无脑照搬上游）**：
+- **9 处直接补回上游原始定义**：`toolbox/_id.vue` 的 `confirmRequest`/`confirmQueue`/
+  `confirmDialog`（4.8.0 data 字段，模板与 bridge 接线都在）；`book/_bookid.vue` 的
+  `convertTargetsFor`（4.8.0 methods）；`index.vue` 的 `homeBooksLoading`/`statsTargets`/
+  `statsFailed`/`formatNum`/`homeMotionEnabled`（4.7.0 定义，ours 的依赖仍在）。
+- **1 处改写**：`settings.vue` 的 `moduleState` — ours 已用 `MODULE_SETTING_KEYS` 常量
+  重构模块体系，`storedModuleState`/`visibleGroups` 整套已不存在；把 `moduleOn()` 改为
+  基于 `settings[MODULE_SETTING_KEYS[id]]` 判定，不补回被架空的整套 computed。
+- **1 处补 data 字段**：`settings.vue` 的 `moduleSwitches` — 后端已不回传 `module_switches`，
+  但 `save()` 的 `effectKeys` 遍历其 off/on；补回空结构让遍历安全，实际键由
+  `MODULE_SETTING_KEYS` 兜底（与上游 4.8.0 结构一致）。
+- **依赖链追加**：补 `convertTargetsFor` 后守卫又挖出 `hasBookFormat` → `bookFormats` →
+  `convertSourceFormats`/`convertTargetFormats`（模板裸标识符，守卫原只扫 `this.X` 抓不到），
+  一并按 4.8.0 原文补回；`statsTargets` 依赖的 `monthNewTotal` 也一并补回。
+
+**守卫自身加固**：新增 `<template>` 裸标识符扫描（`v-for` / `:prop` / `{{ }}`），
+命中「输入版本有定义、合并后丢失」给 WARN（模板变量误报多，不升 ERROR）；
+新增 `tests/test_verify_merge_tool.py::test_template_only_reference_is_warned` 回归。
+测试从 6 项增至 7 项。
+
+**验证**：守卫全库扫描 ERROR=0（无 baseline 亦为 0，仅 12 条待确认 WARN）；
+eslint 0 error（1 条既有 unused warning）；补回函数行为验证 11/11 通过
+（格式转换链、统计目标值、`moduleOn` 兜底）；前端 dist 整体重建（790 文件/100M）。
+
 ## 4.8.0-build.05（2026-12-12，**修复系统设置保存按钮完全无响应**，前端 + 全载体改号）
 
 **现象**：NAS 上 4.8.0-build.04，系统设置页改任意配置项后点「保存设置」完全没反应——

@@ -1,96 +1,7 @@
 {
-  "note": "已知遗留符号问题；每轮集成只需处理 baseline 之外的新增项",
+  "note": "11 处 definition_lost 已于 4.8.0-build.06 全部补回，errors 清空；此后任何回归都会被守卫阻断。warnings 为动态挂载待确认项。",
   "generated_at": "2026-12-11T21:18:08.947Z",
-  "errors": [
-    {
-      "path": "app/src/pages/admin/settings.vue",
-      "symbol": "moduleState",
-      "kind": "definition_lost",
-      "where": "第 3786 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.moduleState（第 3786 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/admin/settings.vue",
-      "symbol": "moduleSwitches",
-      "kind": "definition_lost",
-      "where": "第 4152/4155 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.moduleSwitches（第 4152/4155 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/book/_bookid.vue",
-      "symbol": "convertTargetsFor",
-      "kind": "definition_lost",
-      "where": "第 2468 行",
-      "defined_in": "theirs",
-      "detail": "合并后仍引用 this.convertTargetsFor（第 2468 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/index.vue",
-      "symbol": "homeBooksLoading",
-      "kind": "definition_lost",
-      "where": "第 557/577/586 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.homeBooksLoading（第 557/577/586 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/index.vue",
-      "symbol": "statsTargets",
-      "kind": "definition_lost",
-      "where": "第 648/670 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.statsTargets（第 648/670 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/index.vue",
-      "symbol": "statsFailed",
-      "kind": "definition_lost",
-      "where": "第 651 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.statsFailed（第 651 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/index.vue",
-      "symbol": "formatNum",
-      "kind": "definition_lost",
-      "where": "第 654 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.formatNum（第 654 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/index.vue",
-      "symbol": "homeMotionEnabled",
-      "kind": "definition_lost",
-      "where": "第 661 行",
-      "defined_in": "base",
-      "detail": "合并后仍引用 this.homeMotionEnabled（第 661 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/toolbox/_id.vue",
-      "symbol": "confirmRequest",
-      "kind": "definition_lost",
-      "where": "第 169/185/190 行",
-      "defined_in": "theirs",
-      "detail": "合并后仍引用 this.confirmRequest（第 169/185/190 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/toolbox/_id.vue",
-      "symbol": "confirmQueue",
-      "kind": "definition_lost",
-      "where": "第 170/171/183 行",
-      "defined_in": "theirs",
-      "detail": "合并后仍引用 this.confirmQueue（第 170/171/183 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
-    },
-    {
-      "path": "app/src/pages/toolbox/_id.vue",
-      "symbol": "confirmDialog",
-      "kind": "definition_lost",
-      "where": "第 180/186/192 行",
-      "defined_in": "theirs",
-      "detail": "合并后仍引用 this.confirmDialog（第 180/186/192 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
-    }
-  ],
+  "errors": [],
   "warnings": [
     {
       "path": "app/src/components/BookListCard.vue",
@@ -176,5 +87,6 @@
       "where": "第 713 行",
       "detail": "引用 this.failmsg（第 713 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
     }
-  ]
+  ],
+  "fixed_in": "4.8.0-build.06"
 }

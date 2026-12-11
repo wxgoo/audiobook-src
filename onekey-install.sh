@@ -28,7 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STACK="$SCRIPT_DIR/deploy-stack"
 OLD_STACK="$SCRIPT_DIR/deploy-stack.old"
 DEPLOY_TAR="deploy-stack.tar.gz"
-MYBOOKS_TAR="mybooks-image-4.8.0-build.05-full-autosplit.tar.gz"
+MYBOOKS_TAR="mybooks-image-4.8.0-build.06-full-autosplit.tar.gz"
 MYNEXUS_TAR="mynexus-image-latest.tar.gz"
 
 log()  { printf '%s\n' "$*"; }
@@ -43,7 +43,7 @@ command -v docker >/dev/null 2>&1 || die "找不到 docker 命令，请在能跑
 for f in "$DEPLOY_TAR" "$MYBOOKS_TAR" "$MYNEXUS_TAR"; do
   if [ ! -f "$SCRIPT_DIR/$f" ]; then
     if [ "$f" = "$MYBOOKS_TAR" ]; then
-      die "缺少文件: $f —— 本交付包要求 4.8.0-build.05 镜像，请先在具备 Docker 的
+      die "缺少文件: $f —— 本交付包要求 4.8.0-build.06 镜像，请先在具备 Docker 的
    WSL2/NAS 上执行源码仓库的 scripts/repack-delivery.sh 生成该包及 .sha256；
    不要直接沿用 4.7.0-build.11 镜像（会漏掉本轮安全修复与 OPDS 2.0 标准特性）。"
     fi
