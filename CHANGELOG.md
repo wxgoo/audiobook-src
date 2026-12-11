@@ -43,6 +43,45 @@
 **验证**：`eslint` 对 `settings.vue` 通过；`nuxt generate --spa` 构建成功；新 dist 中
 `scanIgnoreDirProblems:function` 定义存在、`saveQueued` 在 `finally` 被消费。
 
+### 如何避免重演：合并后符号完整性守卫（集成脚本已改）
+
+这次事故暴露了跟随上游工具链的**流程缺口**：`follow-upstream.py` 只做合并前的冲突
+评估，`resolve_conflicts.py` 的校验只查冲突标记 / Python 语法 / JSON 合法性，
+`apply_merge.py` 直接 copy —— 全链条**没有任何合并后验证**。而这类错误的特征是：
+
+- 语法合法，`eslint` / `nuxt build` 全过（Vue 2 访问未定义属性只是 `undefined`）；
+- 上游那份文件本身自洽（定义和引用都在）；
+- 合并前的 ours 根本没有这个符号，**单纯 before/after 对比也抓不到**；
+- 只有「上游成对的 定义+引用，合并后只剩引用」这个跨版本差才有信号。
+
+因此新增 **`scripts/upstream/verify-merge.mjs`**（基于 `app/node_modules/@babel/parser`），
+用 AST 提取 `.vue` 的 `this.X` 引用集合与 `data` / `computed` / `methods` / `props`
+定义集合，做三方比对：
+
+| 级别 | 判定 | 处理 |
+|---|---|---|
+| ERROR | 合并后仍引用 `S`，但合并后无定义，且 `S` 在 base/ours/theirs 任一输入版本有定义 | **阻断应用** |
+| WARN | 引用 `S` 但所有版本都无本地定义（可能 mixin / 动态挂载） | 人工确认 |
+
+配套改动：
+
+- `apply_merge.py` **应用前强制跑守卫**，非零退出即拒绝写工作区；
+  `--skip-guard` 仅用于已人工确认的特例。
+- `follow-upstream.py` 用法增加第 4 步（合并结果应用前验证）。
+- `scripts/upstream/verify-merge-baseline.json` 收录**已知历史遗留**；默认豁免它们，
+  只让本轮新增的问题阻断，避免老问题把人训练成对 ERROR 麻木。
+- `tests/test_verify_merge_tool.py` 固化本次事故形态（定义丢失必须被抓、修复后必须放行、
+  baseline 只豁免已知项、Vue 全局属性不误报），6 项回归全过。
+
+**以后跟随上游的标准步骤**：fetch → assess → compare → 手工解冲突产出 `merge-resolved/`
+→ **跑守卫（apply_merge.py 会自动跑）** → 应用 → eslint / 构建 → 版本与部署引用改号。
+守卫能抓到的信号远早于「用户点按钮没反应」。
+
+> 首次在真实历史上跑守卫，除本轮已修的 `scanIgnoreDirProblems` 外，还发现 11 处同类
+> 历史遗留（如 `toolbox/_id.vue` 的 `confirmRequest` / `confirmQueue` / `confirmDialog`
+> 上游 4.8.0 有定义、我们已丢失；`index.vue` 的 `homeBooksLoading`、`statsTargets` 等）。
+> 它们已进 baseline、不影响本轮交付，但**属于待清理的真实技术债**，后续跟随上游时逐条补回。
+
 ## 4.8.0-build.04（2026-12-10，**逐条质量对比后跟随的安全修复**，后端 Python + 文档）
 
 修正上一轮的判定方法：不再因为「改动大」「ours 有自有实现」就不跟随，而是逐条判断

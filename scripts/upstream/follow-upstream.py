@@ -29,6 +29,12 @@
     python3 scripts/upstream/follow-upstream.py compare --upstream-dir /tmp/up \\
         --base 4.6.0 --target 4.7.0 --out /tmp/compare-report.json
 
+    # 4. 手工解决冲突产出 merge-resolved/ 后，**应用前**跑符号完整性守卫。
+    #    专抓「上游有定义+引用、合并后只剩引用」的跨块不一致：eslint / 构建 /
+    #    JSON 校验都发现不了，只有运行时才崩（4.8.0 设置页保存事故即此类）。
+    node scripts/upstream/verify-merge.mjs --upstream-dir /tmp/up --base 4.6.0 --target 4.7.0 --before HEAD --merged-root /abs/path/to/merge-resolved --baseline scripts/upstream/verify-merge-baseline.json --out /tmp/verify-merge.json
+    #    工作区的 apply_merge.py 已内置此步，非零退出即拒绝应用。
+
 设计口径
 --------
 - **只读**：本脚本只读上游检出目录与本仓库工作区，**从不写任何文件**（``compare``

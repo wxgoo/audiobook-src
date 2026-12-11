@@ -1,0 +1,180 @@
+{
+  "note": "已知遗留符号问题；每轮集成只需处理 baseline 之外的新增项",
+  "generated_at": "2026-12-11T21:18:08.947Z",
+  "errors": [
+    {
+      "path": "app/src/pages/admin/settings.vue",
+      "symbol": "moduleState",
+      "kind": "definition_lost",
+      "where": "第 3786 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.moduleState（第 3786 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/admin/settings.vue",
+      "symbol": "moduleSwitches",
+      "kind": "definition_lost",
+      "where": "第 4152/4155 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.moduleSwitches（第 4152/4155 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/book/_bookid.vue",
+      "symbol": "convertTargetsFor",
+      "kind": "definition_lost",
+      "where": "第 2468 行",
+      "defined_in": "theirs",
+      "detail": "合并后仍引用 this.convertTargetsFor（第 2468 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/index.vue",
+      "symbol": "homeBooksLoading",
+      "kind": "definition_lost",
+      "where": "第 557/577/586 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.homeBooksLoading（第 557/577/586 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/index.vue",
+      "symbol": "statsTargets",
+      "kind": "definition_lost",
+      "where": "第 648/670 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.statsTargets（第 648/670 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/index.vue",
+      "symbol": "statsFailed",
+      "kind": "definition_lost",
+      "where": "第 651 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.statsFailed（第 651 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/index.vue",
+      "symbol": "formatNum",
+      "kind": "definition_lost",
+      "where": "第 654 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.formatNum（第 654 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/index.vue",
+      "symbol": "homeMotionEnabled",
+      "kind": "definition_lost",
+      "where": "第 661 行",
+      "defined_in": "base",
+      "detail": "合并后仍引用 this.homeMotionEnabled（第 661 行），但定义丢失；该定义在输入版本 base 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/toolbox/_id.vue",
+      "symbol": "confirmRequest",
+      "kind": "definition_lost",
+      "where": "第 169/185/190 行",
+      "defined_in": "theirs",
+      "detail": "合并后仍引用 this.confirmRequest（第 169/185/190 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/toolbox/_id.vue",
+      "symbol": "confirmQueue",
+      "kind": "definition_lost",
+      "where": "第 170/171/183 行",
+      "defined_in": "theirs",
+      "detail": "合并后仍引用 this.confirmQueue（第 170/171/183 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
+    },
+    {
+      "path": "app/src/pages/toolbox/_id.vue",
+      "symbol": "confirmDialog",
+      "kind": "definition_lost",
+      "where": "第 180/186/192 行",
+      "defined_in": "theirs",
+      "detail": "合并后仍引用 this.confirmDialog（第 180/186/192 行），但定义丢失；该定义在输入版本 theirs 中存在 —— 典型的三方合并跨块不一致"
+    }
+  ],
+  "warnings": [
+    {
+      "path": "app/src/components/BookListCard.vue",
+      "symbol": "resizeObserver",
+      "kind": "undefined_reference",
+      "where": "第 223/224/225 行",
+      "detail": "引用 this.resizeObserver（第 223/224/225 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/components/BookListCard.vue",
+      "symbol": "intersectionObserver",
+      "kind": "undefined_reference",
+      "where": "第 227/228/229 行",
+      "detail": "引用 this.intersectionObserver（第 227/228/229 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/components/BookListCard.vue",
+      "symbol": "resizeFallbackHandler",
+      "kind": "undefined_reference",
+      "where": "第 231/232/233 行",
+      "detail": "引用 this.resizeFallbackHandler（第 231/232/233 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/components/BookListCard.vue",
+      "symbol": "reducedMotionQuery",
+      "kind": "undefined_reference",
+      "where": "第 235/236/237 行",
+      "detail": "引用 this.reducedMotionQuery（第 235/236/237 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/components/BookListCard.vue",
+      "symbol": "onReducedMotionChange",
+      "kind": "undefined_reference",
+      "where": "第 235/237/240 行",
+      "detail": "引用 this.onReducedMotionChange（第 235/237/240 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/ListBook.vue",
+      "symbol": "err",
+      "kind": "undefined_reference",
+      "where": "第 205/205/407 行",
+      "detail": "引用 this.err（第 205/205/407 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/ListBook.vue",
+      "symbol": "msg",
+      "kind": "undefined_reference",
+      "where": "第 206/408 行",
+      "detail": "引用 this.msg（第 206/408 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/admin/books.vue",
+      "symbol": "saving",
+      "kind": "undefined_reference",
+      "where": "第 1374 行",
+      "detail": "引用 this.saving（第 1374 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/history.vue",
+      "symbol": "rangeReqSeq",
+      "kind": "undefined_reference",
+      "where": "第 825/826/844 行",
+      "detail": "引用 this.rangeReqSeq（第 825/826/844 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/toolbox/_id.vue",
+      "symbol": "unwatchLocale",
+      "kind": "undefined_reference",
+      "where": "第 102/118/118 行",
+      "detail": "引用 this.unwatchLocale（第 102/118/118 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/toolbox/_id.vue",
+      "symbol": "unwatchTheme",
+      "kind": "undefined_reference",
+      "where": "第 105/119/119 行",
+      "detail": "引用 this.unwatchTheme（第 105/119/119 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    },
+    {
+      "path": "app/src/pages/user/usersettings.vue",
+      "symbol": "failmsg",
+      "kind": "undefined_reference",
+      "where": "第 713 行",
+      "detail": "引用 this.failmsg（第 713 行）但所有版本均无本地定义；可能是 mixin / 动态挂载，请人工确认"
+    }
+  ]
+}
