@@ -69,6 +69,9 @@ from webserver.constants import (
 )
 from webserver.i18n import apply_localized_default_settings
 from webserver.base.modules import MODULE_AI, MODULE_MULTIUSER, MODULE_SHARED_READING, ModuleGateMixin
+# 上游以别名 feature_modules 引用 MODULES / apply_module_switch_effects；
+# 4.8.0 三方合并把本行换成直接导入具体符号时漏了别名，导致 save() 报 NameError，补回。
+from webserver.base import modules as feature_modules
 
 CONF = loader.get_settings()
 USER_UPDATE_TS_MAP = {}

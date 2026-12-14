@@ -108,7 +108,9 @@ class BookAIClient:
             return ""
         return value
 
-    def __init__(self, url: str = None, key: str = None, model: str = None):
+    # client 参数来自上游 4.8.0（便于测试注入）；4.8.0 三方合并时函数体被合入、
+    # 签名却停留在 4.7.0，导致 `if client is not None` 报 NameError，补回参数。
+    def __init__(self, url: str = None, key: str = None, model: str = None, client=None):
         # 每次都从当前配置读取，避免设置页改了 key/模型后后台服务仍用旧值。
         conf = loader.get_settings()
         api_key = self._clean_key(key if key else conf.get("AI_DEEPSEEK_API_KEY", ""))

@@ -1,0 +1,7 @@
+{
+  "errors": [],
+  "warnings": [
+    "webserver/test/check_calibre_ascii.py:preferred_encoding"
+  ],
+  "note": "preferred_encoding 是上游 4.7.0/4.8.0 自带的既有 bug（仅测试脚本的异常分支），非本仓库三方合并引入，不修以免偏离上游。errors 为空：4.8.0-build.07 已修复 feature_modules/time/client/avoid_ids 四处合并丢失，此后任何同类回归都会阻断。"
+}

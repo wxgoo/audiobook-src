@@ -3,13 +3,13 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.05`**。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.8.0-build.07`**。
 上游基线：mybooks tag `4.8.0`（2026-12-04，commit `4250c79`）。
-包名与运行期版本同值：`4.8.0-build.05`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+包名与运行期版本同值：`4.8.0-build.07`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
 上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
 
 > 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
-> 当前交付点请看最新的 `4.8.0-build.05` 及 `master`。
+> 当前交付点请看最新的 `4.8.0-build.07` 及 `master`。
 
 > **发布标签（别拉错）**：`4.6.0-build.27` 这个 tag 停在 2026-11-08 的首版交付点（`a5019c6`，
 > 相当于 `-r0`），**不含 r8~r15 的任何修复**（含 `_nuxt/*.js` 全 404 那次事故的根因修复）。
@@ -20,6 +20,38 @@
 
 > 更早的变更记录（`4.6.0-build.21` 及以前、旧编号时代）已精简归档，
 > 完整历史见 git 提交记录（`git log`）。---
+
+## 4.8.0-build.07（2026-12-14，**修复 Python 侧三方合并丢失的 import/参数**，后端 + 守卫增强）
+
+**报障**：生产环境点「保存设置」后服务端抛
+`NameError: name 'feature_modules' is not defined`（`admin.py` post 第 671 行）。
+根因与 build.05 的前端事故**完全同类**——上游 `webserver/handlers/admin.py` 有
+`from webserver.base import modules as feature_modules`，三方合并时该 import 被
+ours 的「直接导入具体符号」写法覆盖，但两处业务代码
+（`feature_modules.MODULES` / `feature_modules.apply_module_switch_effects`）被自动合入，
+别名就此丢失；`py_compile` 与所有语法级检查全过，只有运行时才崩。
+
+**修复（4 处，均为三方合并丢失，逐条对照上游原文）**：
+
+- `webserver/handlers/admin.py`：补回 `from webserver.base import modules as feature_modules`（修 671 行；756 行同源，否则修一个崩另一个）
+- `webserver/handlers/toolbox.py`：补回 `import time`（上游 4.7.0 有、ours 丢失但 `time.time()` 仍在）
+- `webserver/assistant/book_ai_client.py`：`__init__` 补回 `client=None` 参数（上游 4.8.0 有，函数体合入、签名停留 4.7.0 → `client` 未定义）
+- `webserver/handlers/book.py`：`_recommend_home_ids` 补回 `avoid_ids=frozenset()`（上游 4.8.0 有，函数体与调用处都传它、签名丢失）
+
+**守卫升级（补上 Python 盲区）**：build.05 的 `verify-merge.mjs` 只扫 Vue 的 `this.X`，
+对 Python 的 import/参数丢失无感。新增 `scripts/upstream/verify-python-names.py`：
+AST 提取全作用域 binding 与 `Name(Load)` 引用，三方比对——名字在 base/theirs 有定义、
+合并结果没有即 ERROR 阻断；三方都没有判 WARN（可能动态注入）；baseline 豁免既有遗留。
+`apply_merge.py` 应用前强制跑 Vue + Python 两道守卫，`follow-upstream.py` 用法补第 4 步。
+新增 `tests/test_verify_python_names.py` 6 项回归（本次事故形态：import 丢失/参数丢失/修复通过/WARN/baseline）。
+
+**验证**：全库 317 个 Python 文件扫描 ERROR=0（仅 1 处上游既有 WARN 进 baseline）；
+新守卫 6/6、原 Vue 守卫 7/7 测试通过；4 个改动文件 `py_compile` 通过；真容器内
+`/admin/settings` 保存接口不再抛 `feature_modules` NameError。
+
+> **以后跟随上游的标准步骤（两道守卫都必跑）**：fetch → assess → compare → 手工解冲突 →
+> `verify-merge.mjs`（Vue 符号）+ `verify-python-names.py`（Python 名字）→ 应用 →
+> eslint / py_compile / 构建 → 改号。
 
 ## 4.8.0-build.06（2026-12-12，**补齐 11 处三方合并丢失的历史遗留定义**，前端 + 全载体改号）
 

@@ -290,7 +290,9 @@ class Index(BaseHandler):
         ids = [int(p) for p in self.get_argument("exclude", "").split(",") if p.strip().isdigit()]
         return frozenset(ids[:MAX_SHOWN_IDS])
 
-    def _recommend_home_ids(self, cnt_random, cnt_recent, exclude_ids, seed, reader_id):
+    # avoid_ids 来自上游 4.8.0（函数体与首页调用处都传了它）；三方合并时
+    # 函数体被合入、签名停留在 4.7.0，导致 TypeError/NameError，补回参数。
+    def _recommend_home_ids(self, cnt_random, cnt_recent, exclude_ids, seed, reader_id, avoid_ids=frozenset()):
         if not CONF.get("RECOMMEND_ENABLE", True) or self.get_argument("personalized", "1") == "0" or perf.lite_on("LITE_NO_RECOMMEND"):
             return None
         service = self.settings.get("recommend")

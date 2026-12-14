@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import tempfile
+import time  # 上游 4.7.0 有此 import；三方合并丢失但 time.time() 调用仍在，补回
 import mimetypes
 import tornado
 from pathlib import Path
