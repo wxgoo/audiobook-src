@@ -21,7 +21,7 @@
     "【build.03 新增】OPDS 匿名开关接线修复：ours 早前导出漏掉了上游 4.8.0 tag 就有的两处接线——base.py should_be_logged_in() 的 from=opds 封面/目录匿名放行、opds.py check_opds_enabled() 的 ENABLE_OPDS_AUTH 让路；此前管理员勾选「OPDS 不需登录」实为死开关，本轮接通",
     "【build.03 新增】跟随上游 0e4cb7c8：OPDS feed 的封面/缩略图（带 from=opds）回 401 时补 WWW-Authenticate: Basic 挑战，阅读器可用订阅账号自动补图；普通 /get/* 仍无挑战，网页 <img> 不弹登录框；opds.py 与 opds2.py 的封面 URL 已补 from=opds 参数",
     "【build.03 新增】跟随上游 3713a083：Reader.get_secure_password / get_active_code 支持 bcrypt 哈希（salt=__bcrypt__），旧 sha256(salt+sha256(pwd)) 完全兼容；requirements.txt 加 bcrypt（镜像已含 4.3.0）",
-    "【build.03 判定不跟随】书栈收书稳定性大改（ours 有自有 retry 机制，差异 99 行）、v4.8.1 权限加固（1500+ 行/26 文件，且 4.8.1 撞本 fork 封存号段）——见判定报告新增章节",
+    "【build.03 判定不跟随】书栈收书稳定性大改（ours 有自有 retry 机制，差异 99 行）、v4.8.1 权限加固（1500+ 行/26 文件，且当时 v4.8.1 分支尚未发 tag、4.8.1 号段在本 fork 版本锁里封存——该封存号段已于 2026-12-19 全部作废，上游随后正式发布 4.8.1/4.8.2 tag）——见判定报告新增章节",
     "本轮仅改后端 Python（base.py/opds.py/opds2.py/models.py）与文档/部署引用；app/dist 不含本轮代码，无需重建前端产物；nginx 配置未变，镜像 tag 改号仍需整包部署",
     "【build.04 新增·安全】跟随上游 a87448c4：BookSetSole/BookEdit/BookDelete/BookDeleteFormat/BookSperate 的 is_book_owner 此前传入书籍自身的 collector_id，判据退化为「这本书有上传者记录」，任何有编辑权限的登录用户都能改删他人书籍；改为传 self.user_id()",
     "【build.04 新增·安全】跟随上游 c2e26d55：Basic 认证与播客 token 补 can_login() 校验（此前被禁登录用户可绕过）；有声书 AudioFile 校验 can_read/is_active 并优先走分享豁免，合集下载校验 can_save；BookDelete/BookDeleteFormat 不再要求 can_edit（支持「可删不可编」）",

@@ -7,12 +7,12 @@
 上游正式发 tag 且我们按主题合入后，整体改号，构建号在新基线上**从 1 重新起算**
 （例：`4.7.0-build.11` → `4.8.0-build.01`）。
 
-`4.8.1~4.8.3` 是本 fork 早前的自定义主版本线，已封存；`4.8.0` 因上游正式发 tag
-已解封为合法基线。封存号段与当前基线是纯号段重置，不对应任何版本先后关系
-（详见 README 对照表）。
+上游 `PoxenStudio/mybooks` 已于 2026-12-11 / 12-13 正式发布 `4.8.1` / `4.8.2` tag，
+二者连同 `4.8.0` 均为合法基线。本 fork 早前自定义的 `4.8.1~4.8.3`「封存号段」已全部
+作废（详见 CHANGELOG 对应条目）——这些号现在跟随上游真实 tag，有明确的版本先后关系。
 
 本检查把这条约定变成显式断言：
-- **基线段不得回退**（不得从 `4.8.0` 写回 `4.7.0` / `4.6.0` / `4.8.1~4.8.3` / 裸 tag）；
+- **基线段不得回退**（不得从当前基线写回更旧的上游 tag / 裸 tag / 上游尚未发布的号段）；
 - **构建号不得回退**（同一基线内 `build.N` 只能递增；换基线时允许重置为 1）；
 - 不得被交付标签顶掉、不得被构建参数写成空串。
 
@@ -45,12 +45,11 @@ PKG_VERSION_LOCK = "4.8.0-build.07"  # 前端包版本（app/package.json / pack
 # 两者分开，才能在「上游发新 tag → 整体改号 → 构建号重置」时做正确的回退判定。
 UPSTREAM_BASE = VERSION_LOCK.split("-build.")[0]      # 例：4.7.0
 BUILD_NO = VERSION_LOCK.rsplit("-build.", 1)[-1]      # 例：01
-# 已封存的号段：4.8.1~4.8.3 是本 fork 早前的自定义主版本线，与上游 tag 无关，
-# 禁止写回。注意 4.8.0 已于 2026-12-04 由上游 PoxenStudio/mybooks 正式发布为 tag，
-# 本轮跟随上游 4.8.0 后它成为合法基线，故从封存集合移出（见 CHANGELOG 4.8.0-build.07）。
-SEALED_BASES = ("4.8.1", "4.8.2", "4.8.3")
-# 允许的基线段集合：当前基线 + 前序基线 + 本轮跟随的上游 4.8.0
-KNOWN_BASES = ("4.6.0", "4.7.0", "4.8.0")
+# 允许的基线段集合 = 上游 PoxenStudio/mybooks 已正式发布的 tag（按版本先后排列）。
+# 本 fork 早前自定义的 4.8.1~4.8.3「封存号段」已全部作废：上游现已于 2026-12-11 /
+# 12-13 正式发布 4.8.1 / 4.8.2，二者纳入合法基线；未发布的号段（如 4.8.3）不列入，
+# 写进来会因「不在已知集合」被拒绝，效果等同旧封存机制，但依据变成上游真实发布状态。
+KNOWN_BASES = ("4.6.0", "4.7.0", "4.8.0", "4.8.1", "4.8.2")
 
 
 def _version_parts(ver):
@@ -65,20 +64,20 @@ def _rollback_reason(ver):
 
     判定分两段：
     - **基线段**：必须等于当前基线（或在已知集合里且不低于当前基线）；
-      落到 SEALED_BASES（4.8.1~4.8.3）或裸 tag 一律算回退。
+      上游尚未发布的号段（不在 KNOWN_BASES）或裸 tag 一律算回退。
     - **构建号段**：同一基线内只能递增；换基线（基线变新）时构建号可重置为 1。
     """
     base, build_no = _version_parts(ver)
     if base is None:
         return "不是 <tag>-build.<N> 形式（裸 tag / v4.8.x / 空串都不接受）"
-    if base in SEALED_BASES:
-        return "%s 是已封存号段，不得写回" % base
     if base not in KNOWN_BASES:
-        return "基线段 %s 不在已知集合 %s 里" % (base, "、".join(KNOWN_BASES))
+        return "基线段 %s 不在上游已发布 tag 集合 %s 里" % (base, "、".join(KNOWN_BASES))
+    if build_no < 1:
+        return "构建号必须 >= 1（没有第 0 次构建）"
     cur_base, cur_build = _version_parts(VERSION_LOCK)
     if base == cur_base and build_no < cur_build:
         return "同一基线内构建号回退（当前 %d，写的 %d）" % (cur_build, build_no)
-    if base != cur_base and base in KNOWN_BASES:
+    if base != cur_base:
         # 换基线：只允许往更新的基线走
         if base < cur_base:
             return "基线段回退（当前 %s，写的 %s）" % (cur_base, base)
@@ -89,8 +88,9 @@ def _why():
     """从 VERSION_LOCK 派生，--set 后同一进程内自动一致，无需手工同步。"""
     return ("这是防版本回退 / 防被交付标签覆盖的保护，不是普通测试失败。"
             "运行期版本已统一为 %s（上游已发布 tag %s + 第 %s 次本地构建），"
-            "基线段不得回退到旧 tag（%s 已封存），构建号在同一基线内只能递增。"
-            % (VERSION_LOCK, UPSTREAM_BASE, BUILD_NO, "、".join(SEALED_BASES)))
+            "基线段只能是上游已发布 tag（%s），未发布的号段与旧 tag 都不接受，"
+            "构建号在同一基线内只能递增。"
+            % (VERSION_LOCK, UPSTREAM_BASE, BUILD_NO, "、".join(KNOWN_BASES)))
 
 
 def _semver_note():
@@ -131,14 +131,14 @@ def set_version(root: Path, new_ver: str) -> None:
     """把全部载体统一改写为 new_ver。
 
     接受 `<上游 tag>-build.<N>` 形式，其中基线段必须在 KNOWN_BASES 里
-    （4.6.0 / 4.7.0 / 4.8.0）、且不得落在 SEALED_BASES（4.8.1~4.8.3 已封存）。
+    （4.6.0 / 4.7.0 / 4.8.0 / 4.8.1 / 4.8.2，均为上游已发布 tag）。
     换基线时构建号可以重置为 1（这是「新基线上的第一次本地构建」）。
     """
     base, build_no = _version_parts(new_ver)
     if base is None:
         raise SystemExit("!! 只接受 <上游 tag>-build.<N> 形式（裸 tag、空串、v4.8.x 都不接受）")
-    if base in SEALED_BASES:
-        raise SystemExit("!! %s 是已封存号段，不得写回" % base)
+    if build_no < 1:
+        raise SystemExit("!! 构建号必须 >= 1（没有第 0 次构建）")
     if base not in KNOWN_BASES:
         raise SystemExit("!! 基线段 %s 不在已知集合 %s 里（新增上游基线时先改 KNOWN_BASES）"
                          % (base, "、".join(KNOWN_BASES)))

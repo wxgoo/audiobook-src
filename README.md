@@ -268,7 +268,8 @@ cd app && npm run generate
 python3 scripts/check-version-lock.py --set 4.8.0-build.07
 ```
 
-> 旧的 `4.8.x` 号段已封存，与当前基线是纯号段重置，不对应任何版本先后关系。
+> 基线段只允许上游已正式发布的 tag。上游现已发布 `4.8.1` / `4.8.2`，本 fork 早前的
+> `4.8.x` 封存号段已全部作废——这些号现在跟随上游真实 tag，有明确的版本先后关系。
 > 完整版本历史与排障记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ---

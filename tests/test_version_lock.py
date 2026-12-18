@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """版本锁（防反弹）回归测试。
 
-背景：本 fork 自本版起把运行期版本统一为 `4.8.0-build.07`（上游已发布 tag 4.6.0
-+ 第 07 次本地构建），旧 `4.8.x` 号段封存。这里的用例把这条约定钉死：任何
-回退（写回 4.8.x、写回裸 4.6.0）、被构建参数顶成空串、Dockerfile/Makefile
-守卫被删除，都必须失败。
+背景：本 fork 把运行期版本统一为 `<上游已发布 tag>-build.<N>`（当前 4.8.0-build.07）。
+基线段只允许上游真实发布的 tag；本 fork 早前自定义的 `4.8.1~4.8.3` 封存号段已全部作废，
+上游现已正式发布 4.8.1 / 4.8.2，二者均为合法基线。这里的用例把这条约定钉死：任何
+回退（写回更旧 tag、写回裸 tag、写入未发布的号段）、被构建参数顶成空串、
+Dockerfile/Makefile 守卫被删除，都必须失败。
 
 失败时打印的说明是「防版本回退 / 防被交付标签覆盖的保护，不是普通测试失败」，
 不要通过删除或放宽断言来让它变绿。
@@ -58,7 +59,7 @@ def test_repo_passes_version_lock():
 
 
 def test_version_py_rollback_to_4_8_is_rejected(tmp_path):
-    """回退到已封存的 4.8.x 号段必须被拦住。"""
+    """写成裸 tag / v 前缀（不是 <tag>-build.N 形式）必须被拦住。"""
     root = make_fixture(tmp_path)
     mutate(root, "webserver/version.py", 'VERSION = "%s"' % LOCK, 'VERSION = "v4.8.0"')
     r = run(root)
@@ -149,22 +150,23 @@ def test_base_rollback_to_previous_upstream_tag_is_rejected(tmp_path):
     assert "回退" in r.stdout
 
 
-def test_set_accepts_new_base_and_rejects_sealed(tmp_path):
-    """--set 接受当前合法基线，拒绝封存号段（4.8.1~4.8.3）与裸 tag。
+def test_set_accepts_upstream_bases_and_rejects_unpublished(tmp_path):
+    """--set 接受上游已发布基线（含 4.8.1/4.8.2），拒绝未发布号段与裸 tag。
 
-    注：4.8.0 上游已正式发布并解封（见 CHANGELOG 4.8.0-build.07），
-    故这里用它作「可接受」样本；真正封存的是 4.8.1~4.8.3 旧自定义主版本线。
+    4.8.1 / 4.8.2 已由上游正式发布（2026-12-11/12-13），封存号段机制作废，
+    二者现在是合法基线；4.8.3 上游尚未发布，写入应被拒。
     """
     root = make_fixture(tmp_path)
-    r = subprocess.run(
-        [sys.executable, str(CHECKER), "--root", str(root), "--set", "4.8.0-build.07"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-    assert r.returncode == 0, r.stdout + r.stderr
-    src = (root / "webserver" / "version.py").read_text(encoding="utf-8")
-    assert 'VERSION = "4.8.0-build.07"' in src
+    for good in ("4.8.1-build.01", "4.8.2-build.01"):
+        r = subprocess.run(
+            [sys.executable, str(CHECKER), "--root", str(root), "--set", good],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        assert r.returncode == 0, "%s 应被接受：%s" % (good, r.stdout + r.stderr)
+        src = (root / "webserver" / "version.py").read_text(encoding="utf-8")
+        assert 'VERSION = "%s"' % good in src
 
-    # 4.8.1~4.8.3 才是封存号段；4.7.0/4.8.0 裸 tag、4.7.1 未知基线也要拒绝
-    for bad in ("4.8.1-build.01", "4.7.1-build.01", "4.7.0", "4.8.0"):
+    # 4.8.3 上游尚未发布、4.7.1 未知基线、4.7.0/4.8.0 裸 tag、build.00 都要拒绝
+    for bad in ("4.8.3-build.01", "4.7.1-build.01", "4.7.0", "4.8.0", "4.8.2-build.00"):
         r = subprocess.run(
             [sys.executable, str(CHECKER), "--root", str(root), "--set", bad],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
