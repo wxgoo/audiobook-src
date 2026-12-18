@@ -25,6 +25,11 @@
 - **验证**：版本锁 7 项载体全 OK；Python 符号守卫 ERROR=0；回归测试 5/5 PASS；
   镜像内 version.py / manifest revision 均为 build.08；sha256 全部校验通过。
 - **判定详情**：见 [`docs/4.8.2-上游跟随判定.md`](docs/4.8.2-上游跟随判定.md)。
+- **MyNexus 跟随**：交付包内 `mynexus-image-latest.tar.gz` 从 v0.1.0 重建为上游 **0.3.0**
+  （HEAD `cf6c5df`，含 API Token 鉴权安全修复、tiktoken 离线缓存、WebUI 重构、EPUB 解析修复）。
+  我们没有对 mynexus 做 fork 定制（部署栈用官方 `poxenstudio/mynexus:latest`），故直接整包重建。
+- **打包流程固化**：新增 [`docs/打包SOP.md`](docs/打包SOP.md)，把升版→同步→增量构建→导出→校验
+  全流程写成权威 SOP，避免每次重新摸索。
 
 ## 版本机制调整（2026-12-19，**封存号段全部作废**）
 
