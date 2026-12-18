@@ -34,7 +34,7 @@
     #    JSON 校验都发现不了，只有运行时才崩（4.8.0 设置页保存事故即此类）。
     node scripts/upstream/verify-merge.mjs --upstream-dir /tmp/up --base 4.6.0 --target 4.7.0 --before HEAD --merged-root /abs/path/to/merge-resolved --baseline scripts/upstream/verify-merge-baseline.json --out /tmp/verify-merge.json
     #    Python 侧同样要查：import / 函数参数丢失时 py_compile 照样通过，
-    #    只有运行时 NameError（4.8.0-build.07 的 feature_modules 即此类）。
+    #    只有运行时 NameError（4.8.0-build.08 的 feature_modules 即此类）。
     python3 scripts/upstream/verify-python-names.py --root webserver --repo-root /abs/path/to/merge-resolved --upstream-dir /tmp/up --base 4.6.0 --target 4.7.0 --baseline scripts/upstream/verify-python-names-baseline.json --out /tmp/verify-python-names.json
     #    工作区的 apply_merge.py 已内置这两步，非零退出即拒绝应用。
 
