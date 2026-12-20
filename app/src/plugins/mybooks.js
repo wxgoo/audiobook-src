@@ -67,6 +67,11 @@ export default ({ app }, inject) => {
                 timeoutId = null;
             }
         };
+        if (process.client && app.i18n && app.i18n.locale) {
+            args.headers = Object.assign({}, args.headers, {
+                "X-MyBooks-Language": app.i18n.locale,
+            });
+        }
 
         // 记下发出请求时的会话代次：请求在飞行期间登录/退出，回来的 need_login 就过期了
         const sessionEpoch = app.$sessionEpoch ? app.$sessionEpoch() : 0;

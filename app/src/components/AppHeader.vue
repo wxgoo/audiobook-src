@@ -563,6 +563,7 @@
 import AppearanceMenu from "~/components/AppearanceMenu.vue";
 import voiceMixin from "~/mixins/voice.js";
 import { isLightBackground, resolveBrandColor, unifiedIconColor } from "~/utils/appearance";
+import { resolveLocale } from "~/utils/locale";
 import { getFriendMeta } from "~/utils/friendMeta";
 
 export default {
@@ -903,10 +904,16 @@ export default {
             // 但 dev 下 100% 复现。
             this.$store.commit("sync_sys", rsp.sys);
             localStorage.setItem('sys_title', rsp.sys.title);
-            // 'auto' 是后端的出厂默认值，不是一个可用的 locale：直接赋给
-            // $i18n.locale 会让 i18n 插件去 import('../../locales/auto.json')，
-            // 文件不存在 → 抛错 → 整页 error layout。auto 时保持插件的浏览器语言推断。
-            if (rsp.sys.language && rsp.sys.language !== 'auto') {
+            // 语言跟随：优先走 i18n 插件注入的 $applyLocale（内部用 resolveLocale
+            // 正确处理 auto=跟随系统 / 用户语言 / 站点语言；auto 不会去找 auto.json）。
+            // 老版本插件没有注入时退回原逻辑（auto 保持浏览器推断）。
+            if (typeof this.$applyLocale === 'function') {
+                const storeUser = this.$store.state.user || {};
+                this.$applyLocale(resolveLocale({
+                    userLanguage: storeUser.language,
+                    siteLanguage: rsp.sys.language,
+                })).catch(() => {});
+            } else if (rsp.sys.language && rsp.sys.language !== 'auto') {
                 this.$i18n.locale = rsp.sys.language;
             }
             // 对外链接的站点基地址（管理员可在设置里指定对外域名），

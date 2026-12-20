@@ -212,7 +212,7 @@
     "reset_password": "Reset Password",
     "email": "Registered Email",
     "back": "Back",
-    "reset": "Reset Password",
+    "reset": "Send reset link",
     "social_register_closed": "Registration is closed. A new social account cannot sign in.",
     "social_pending_approval": "Account created. Please wait for administrator approval before signing in.",
     "set_new_password": "Choose a new password",

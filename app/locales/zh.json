@@ -212,7 +212,7 @@
     "reset_password": "重置密码",
     "email": "注册邮箱",
     "back": "返回",
-    "reset": "重置密码",
+    "reset": "发送重置链接",
     "social_register_closed": "站点已关闭注册，无法使用新的社交账号登录。",
     "social_pending_approval": "账号已创建，请等待管理员审批后登录。",
     "set_new_password": "设置新密码",

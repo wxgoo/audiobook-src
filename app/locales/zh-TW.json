@@ -211,7 +211,7 @@
     "reset_password": "重設密碼",
     "email": "註冊信箱",
     "back": "返回",
-    "reset": "重設密碼",
+    "reset": "傳送重設連結",
     "social_register_closed": "站點已關閉註冊，無法使用新的社群帳號登入。",
     "social_pending_approval": "帳號已建立，請等待管理員審核後登入。",
     "set_new_password": "設定新密碼",

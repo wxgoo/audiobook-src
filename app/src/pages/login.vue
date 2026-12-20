@@ -13,7 +13,7 @@
                         <v-text-field ref="usernameField" prepend-icon="mdi-account" v-model="username" :label="$t('login.username')" type="text"></v-text-field>
                         <v-text-field prepend-icon="mdi-lock" v-model="password" :label="$t('login.password')" type="password" id="password"></v-text-field>
                         <p class="text-right">
-                            <a @click="show_login = !show_login"> {{ $t('login.forgot_password') }} </a>
+                            <a @click="open_reset_form"> {{ $t('login.forgot_password') }} </a>
                         </p>
                         <div align="center">
                             <v-btn type="submit" large rounded color="primary">{{ $t('login.login') }}</v-btn>
@@ -33,30 +33,32 @@
                         </template>
                     </div>
                 </v-card-text>
-                <v-alert v-if="alert.msg" :type="alert.type">{{ alert.msg }}</v-alert>
+                <v-alert v-if="alert.msg" :type="alert.type" class="login-alert">{{ alert.msg }}</v-alert>
             </v-card>
 
-            <v-card v-else class="elevation-12">
-                <v-toolbar dark color="red">
-                    <v-toolbar-title>{{ $t('login.reset_password') }}</v-toolbar-title>
+            <v-card v-else class="elevation-12 login-card">
+                <v-toolbar :dark="navIsDark" :light="!navIsDark" :color="navBgColor" class="login-toolbar">
+                    <v-toolbar-title>{{ resetToken ? $t('login.set_new_password') : $t('login.reset_password') }}</v-toolbar-title>
                 </v-toolbar>
-                <v-card-text v-if="!show_login">
-                    <v-form @submit.prevent="do_reset">
-                        <v-text-field prepend-icon="mdi-account" v-model="username" :label="$t('login.username')" type="text"></v-text-field>
-                        <v-text-field
-                            prepend-icon="mdi-email"
-                            v-model="email"
-                            :label="$t('login.email')"
-                            type="text"
-                            autocomplete="old-email"
-                        ></v-text-field>
+                <v-card-text>
+                    <v-form @submit.prevent="resetToken ? do_reset_confirm() : do_reset()">
+                        <template v-if="resetToken">
+                            <v-text-field prepend-icon="mdi-lock" v-model="newPassword" :label="$t('login.new_password')" type="password" autocomplete="new-password"></v-text-field>
+                            <v-text-field prepend-icon="mdi-lock-check" v-model="newPassword2" :label="$t('login.confirm_new_password')" type="password" autocomplete="new-password"></v-text-field>
+                        </template>
+                        <template v-else>
+                            <v-text-field prepend-icon="mdi-account" v-model="username" :label="$t('login.username')" type="text" autocomplete="username"></v-text-field>
+                            <v-text-field prepend-icon="mdi-email" v-model="email" :label="$t('login.email')" type="email" autocomplete="email"></v-text-field>
+                        </template>
+                        <div align="center">
+                            <v-btn rounded text class="mr-5" :to="{ path: '/login' }">{{ $t('login.back') }}</v-btn>
+                            <v-btn type="submit" rounded color="primary" :loading="submitting" :disabled="submitting">
+                                {{ resetToken ? $t('login.save_new_password') : $t('login.reset') }}
+                            </v-btn>
+                        </div>
                     </v-form>
-                    <div align="center">
-                        <v-btn rounded color="" class="mr-5" @click="show_login = !show_login">{{ $t('login.back') }}</v-btn>
-                        <v-btn rounded dark color="red" @click="do_reset">{{ $t('login.reset') }}</v-btn>
-                    </div>
                 </v-card-text>
-                <v-alert v-if="alert.msg" :type="alert.type">{{ alert.msg }}</v-alert>
+                <v-alert v-if="alert.msg" :type="alert.type" class="login-alert">{{ alert.msg }}</v-alert>
             </v-card>
         </v-col>
     </v-row>
@@ -71,6 +73,9 @@ export default {
         username: "",
         password: "",
         email: "",
+        newPassword: "",
+        newPassword2: "",
+        resetToken: "",
         show_login: true,
         submitting: false,
         alert: {
@@ -88,6 +93,17 @@ export default {
         // Clear the username and password fields
         this.username = "";
         this.password = "";
+        this.resetToken = this.$route.path === "/reset-password" ? String(this.$route.query.token || "") : "";
+        this.show_login = !this.resetToken && this.$route.path !== "/reset-password";
+        if (this.resetToken) {
+            this.verify_reset_token();
+        }
+
+        // 密码重置成功回跳提示（保留 ours 对 social_error 的移除：定制社交登录不走此提示）
+        if (this.$route.query.reset === "success") {
+            this.alert.type = "success";
+            this.alert.msg = this.$t("login.reset_success");
+        }
 
         this.$store.commit("navbar", false);
 
@@ -151,7 +167,7 @@ export default {
             const target = safeNext(this.$route.query.next, "/");
             const path = target.split(/[?#]/)[0].replace(/\/+$/, "");
             // /api/* 是接口不是页面：整页跳过去只会看到一个 JSON，直接回首页
-            if (/^\/(login|logout|signup|welcome)(\/|$)/.test(path) || path.startsWith("/api/")) {
+            if (/^\/(login|logout|signup|welcome|reset-password)(\/|$)/.test(path) || path.startsWith("/api/")) {
                 return "/";
             }
             return target;
@@ -204,7 +220,7 @@ export default {
                     if (this.needsFullLoad(target)) {
                         window.location.assign(target);
                     } else {
-                        this.$router.push(target).catch(() => {});
+                        this.$router.push(target, () => {}, () => {});
                     }
                 };
                 if (this.$ensureSession) {
@@ -219,7 +235,27 @@ export default {
                 this.alert.msg = "登录请求失败，请稍后重试。";
             });
         },
+        open_reset_form: function () {
+            this.alert.msg = "";
+            this.$router.push({ path: "/reset-password" }, () => {}, () => {});
+        },
+        verify_reset_token: function () {
+            this.$backend("/user/reset?token=" + encodeURIComponent(this.resetToken)).then((rsp) => {
+                if (rsp.err !== "ok") {
+                    this.alert.type = "error";
+                    this.alert.msg = rsp.msg;
+                }
+            }, () => {
+                this.alert.type = "error";
+                this.alert.msg = this.$t("login.reset_link_invalid");
+            });
+        },
         do_reset: function () {
+            if (this.submitting) {
+                return;
+            }
+            this.submitting = true;
+            this.alert.msg = "";
             var data = new URLSearchParams();
             data.append("username", this.username);
             data.append("email", this.email);
@@ -227,13 +263,45 @@ export default {
                 method: "POST",
                 body: data,
             }).then((rsp) => {
-                if (rsp.err == "ok") {
-                    this.alert.type = "success";
-                    this.alert.msg = "重置成功！请查阅密码通知邮件。";
-                } else {
+                this.submitting = false;
+                this.alert.type = rsp.err == "ok" ? "success" : "error";
+                this.alert.msg = rsp.err == "ok" ? this.$t("login.reset_email_sent") : rsp.msg;
+            }, () => {
+                this.submitting = false;
+                this.alert.type = "error";
+                this.alert.msg = this.$t("login.reset_request_failed");
+            });
+        },
+        do_reset_confirm: function () {
+            if (this.submitting) {
+                return;
+            }
+            if (this.newPassword !== this.newPassword2) {
+                this.alert.type = "error";
+                this.alert.msg = this.$t("login.passwords_not_match");
+                return;
+            }
+            this.submitting = true;
+            this.alert.msg = "";
+            var data = new URLSearchParams();
+            data.append("token", this.resetToken);
+            data.append("password", this.newPassword);
+            data.append("password2", this.newPassword2);
+            this.$backend("/user/reset/confirm", {
+                method: "POST",
+                body: data,
+            }).then((rsp) => {
+                this.submitting = false;
+                if (rsp.err !== "ok") {
                     this.alert.type = "error";
                     this.alert.msg = rsp.msg;
+                    return;
                 }
+                this.$router.push({ path: "/login", query: { reset: "success" } }, () => {}, () => {});
+            }, () => {
+                this.submitting = false;
+                this.alert.type = "error";
+                this.alert.msg = this.$t("login.reset_request_failed");
             });
         },
     },
@@ -260,6 +328,9 @@ export default {
         max-width: 100%;
         width: calc(100% - 16px);
     }
+}
+.v-application .v-alert.login-alert {
+    border-radius: 0 !important;
 }
 .v-application .v-toolbar.login-toolbar,
 .v-application .v-toolbar.login-toolbar > .v-toolbar__content {
