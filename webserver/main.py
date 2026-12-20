@@ -39,6 +39,7 @@ from webserver.constants import COLUMN_CATEGORY, COLUMN_FOLDER, COLUMN_PHY_COUNT
 from webserver.constants import COLUMN_EXT_LINK, CUSTOM_COVER_IMAGE, COLUMN_DYNAMIC_COVER
 from webserver.constants import COLUMN_LOCATION, COLUMN_CATALOG, COLUMN_AUTHOR_LOCKED, COLUMN_NARRATOR
 from webserver.version import VERSION
+from webserver.constants import COLUMN_MYBOOKS_FLAG
 
 
 def should_check_db_structure(conf, version):
@@ -405,7 +406,9 @@ def make_app():
         # 作者锁定：用户在界面上手动改过作者的书，自动刮削不再覆盖作者字段。
         # 放在最后，避免影响上面几个列的历史返回值判断。
         add_meta_in_calibre(cache, COLUMN_AUTHOR_LOCKED, "Author Locked", "int")
-        if added_source or added_category or added_phy_count or added_location or added_translator or added_catalog:
+        # 4.9.0 跟随：MyBooks 位标记列（书卡 AI 可用标识等）
+        added_flag = add_meta_in_calibre(cache, COLUMN_MYBOOKS_FLAG, "MyBooks标记", "int")
+        if added_source or added_category or added_phy_count or added_location or added_translator or added_catalog or added_flag:
             need_sync_item_to_calibre = added_source or added_category or added_phy_count
             book_db = LibraryDatabase(os.path.expanduser(options.with_library))
             cache = book_db.new_api
@@ -519,6 +522,9 @@ def make_app():
     # OPDS 2.0（application/opds+json）：与 OPDS 1.2 并存。
     # 不并入上面的 names 解包，避免改动 names[:-1] 的变量个数（与 takedown 同写法）。
     app_routes += importlib.import_module("webserver.handlers.opds2").routes()
+    # 4.9.0 跟随：EPUB 变体/修订/原位写入 + 百度网盘导入
+    for _h in ("epub_variant", "epub_revision", "epub_inplace", "baidu_pan"):
+        app_routes += importlib.import_module("webserver.handlers." + _h).routes()
     app_routes += book.routes()
     app_routes += mynexus.routes()
     app_routes += book_review.routes()
@@ -617,6 +623,16 @@ def make_app():
         cache_clean_service = get_cache_clean_service()
         cache_clean_service.setup(cache)
         cache_clean_service.start()
+
+    with substep("epub_variant_cleaner"):
+        from webserver.services.epub_variant_service import install_cleaner
+
+        install_cleaner()
+
+    with substep("epub_revision_recovery"):
+        from webserver.services.epub_revision_service import install_revision_recovery
+
+        install_revision_recovery(cache)
 
     if CONF.get("IMPORT_BY_INOTIFY", False):
         from webserver.services.monitor_service import get_monitor_service

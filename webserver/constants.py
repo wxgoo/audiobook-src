@@ -71,6 +71,10 @@ CALIBRE_COLUMN_LOCATION = "#location"
 COLUMN_DYNAMIC_COVER = "dynamic_cover"
 CALIBRE_COLUMN_DYNAMIC_COVER = "#dynamic_cover"
 
+# MyBooks 位标记（4.9.0 跟随）：书卡 AI 可用标识等
+COLUMN_MYBOOKS_FLAG = "mybooks_flag"
+CALIBRE_COLUMN_MYBOOKS_FLAG = "#mybooks_flag"
+
 # 译者
 COLUMN_TRANSLATORS = "translators"
 CALIBRE_COLUMN_TRANSLATORS = "#translators"
