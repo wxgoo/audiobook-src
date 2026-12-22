@@ -5,7 +5,7 @@
 # 在 NAS 宿主机执行（需 docker / curl / python3）：
 #   sh scripts/verify-production-build02.sh
 #   BASE_URL=https://nas.ip:8443 OPDS_AUTH='opdsuser:pass' sh scripts/verify-production-build02.sh
-#   CONTAINER=mybooks VER=4.9.0-build.02 sh scripts/verify-production-build02.sh
+#   CONTAINER=mybooks VER=4.9.0-build.03 sh scripts/verify-production-build02.sh
 #
 # 覆盖两项重点：
 #   A. /opds2 的 Cache-Control: private, no-cache 与 metadata 分页字段
@@ -19,7 +19,7 @@ set -uo pipefail
 BASE_URL=${BASE_URL:-http://127.0.0.1:9800}
 CONTAINER=${CONTAINER:-mybooks}
 OPDS_AUTH=${OPDS_AUTH:-}          # 站点开启 OPDS 认证时填 user:pass
-VER=${VER:-4.9.0-build.02}
+VER=${VER:-4.9.0-build.03}
 FEED_PATH=${FEED_PATH:-}          # 空书库时手动指定分页端点，如 /opds2/nav/<hex>
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=${REPO:-$(cd "$SCRIPT_DIR/.." && pwd)}
@@ -46,7 +46,7 @@ fetch() {  # fetch <url> <headers_file> <body_file> → stdout: http_code
 printf 'BASE_URL=%s  CONTAINER=%s  VER=%s\n' "$BASE_URL" "$CONTAINER" "$VER"
 
 # ---------- 1. /opds2 根 feed：响应头与结构 ----------
-step "1/4  /opds2 响应头（Cache-Control / Content-Type）"
+step "1/5  /opds2 响应头（Cache-Control / Content-Type）"
 CODE=$(fetch "$BASE_URL/opds2/" "$TMP/root.h" "$TMP/root.json" 2>/dev/null) || CODE="000"
 if [ "$CODE" != "200" ]; then
     bad "GET /opds2/ 返回 $CODE（期望 200）。若 401/403：填 OPDS_AUTH='user:pass'；若 404：确认已整包换镜像且设置页开启 OPDS 服务"
@@ -79,7 +79,7 @@ PY
 fi
 
 # ---------- 2. 分页 feed：metadata 三字段 + last offset ----------
-step "2/4  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
+step "2/5  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
 if [ -z "$FEED_PATH" ] && [ -f "$TMP/root.json" ]; then
     FEED_PATH=$(python3 - "$TMP/root.json" "$BASE_URL" <<'PY'
 import json, sys
@@ -132,7 +132,7 @@ PY
 fi
 
 # ---------- 3. 容器内版本与发布清单 ----------
-step "3/4  容器内运行期版本与发布清单"
+step "3/5  容器内运行期版本与发布清单"
 IN_IMG=$(docker exec "$CONTAINER" \
          sh -c 'sed -n "s/^VERSION = \"\(.*\)\"/\1/p" /var/www/mybooks/webserver/version.py' 2>/dev/null || true)
 if [ "$IN_IMG" = "$VER" ]; then ok "镜像内 version.py = $VER"
@@ -164,7 +164,7 @@ if [ "${NGINX_SEG:-0}" -ge 1 ]; then ok "镜像内 nginx 含 /opds2/ 专用段�
 else bad "镜像内 nginx 缺 /opds2/ 专用段，Cache-Control 会被 expires 盖掉（须整包换镜像）"; fi
 
 # ---------- 4. 容器内契约自测 ----------
-step "4/4  容器内代码级契约自测（verify-build02.py）"
+step "4/5  容器内代码级契约自测（verify-build02.py）"
 # 交付目录里没有源码树，契约脚本由 repack-delivery.sh 随包拷到脚本同目录；
 # 在源码仓库里直接跑时则用 scripts/verify-build02.py。
 CONTRACT=""
@@ -182,13 +182,41 @@ else
     bad "容器内契约自测失败（详见上方输出）"
 fi
 
+# ---------- 5. 登录接口冒烟（提供凭据时执行） ----------
+step "5/5  登录接口冒烟（POST /api/user/sign_in）"
+# build.03 事故：正确密码登录抛 NameError(verified)，但前 4 步全过。
+# 静态契约已守卫 verified/Reader 方法，这里再做一次真实 HTTP 冒烟；
+#  NAS 上有可用账号时设置 LOGIN_USER / LOGIN_PASS 即可启用。
+if [ -z "${LOGIN_USER:-}" ] || [ -z "${LOGIN_PASS:-}" ]; then
+    echo "      跳过：设置 LOGIN_USER / LOGIN_PASS 后可验证正确密码登录不再 500"
+else
+    C5=$(curl -sS -k --max-time 30 -o "$TMP/login.json" -w '%{http_code}' \
+         -H 'Content-Type: application/x-www-form-urlencoded' \
+         --data-urlencode "username=$LOGIN_USER" \
+         --data-urlencode "password=$LOGIN_PASS" \
+         "$BASE_URL/api/user/sign_in" 2>/dev/null) || C5="000"
+    if [ "$C5" != "200" ]; then
+        bad "POST /api/user/sign_in 返回 $C5（期望 200；500 多半是 verified/Reader 方法引用崩了）"
+    elif python3 - "$TMP/login.json" <<'PY'
+import json, sys
+body = json.load(open(sys.argv[1], encoding="utf-8", errors="replace"))
+assert body.get("err") == "ok", body
+PY
+    then
+        ok "登录接口返回 err=ok（verified 引用已修复）"
+    else
+        bad "登录接口响应非 ok: $(head -c 200 "$TMP/login.json")"
+    fi
+fi
+
 # ---------- 手工项提醒 ----------
 step "仍需人工确认（脚本无法替代）"
 cat <<'TIP'
   1) 【重点】重新启用私人图书馆后，旧 invited 凭证立即失效：
      见 docs/4.8.0-build.02-交付与生产验证.md 第 3 节（两个浏览器会话 + 管理员改设置）。
-  2) 「版本与更新」页显示 4.9.0-build.02，且提示需整包部署（requires_dist=true）。
+  2) 「版本与更新」页显示 4.9.0-build.03，且提示需整包部署（requires_dist=true）。
   3) 邮箱收书设置可保存、书籍关联弹窗可打开（4.8.0 新功能前端产物）。
+  4) 登录页手工试一次真实账号；自动冒烟需 LOGIN_USER / LOGIN_PASS 环境变量。
 TIP
 
 printf '\n结果：%d 项通过，%d 项失败\n' "$PASS" "$FAIL"

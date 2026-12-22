@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": "4.9.0-build.02",
+  "revision": "4.9.0-build.03",
   "base_revision": "4.8.0-build.03",
-  "version": "4.9.0-build.02",
+  "version": "4.9.0-build.03",
   "date": "2026-12-10",
   "summary": "修正权限绕过漏洞：属主判断传错 user_id（任何可编辑用户可改删他人书籍）、Basic/播客 token 未校验 can_login、有声书未对齐阅读/下载权限；接通邮件 SITE_URL 死开关。上游 8007e253 认证加固判定不跟随（ours 已有更优的 login_guard）。",
   "notes": [
@@ -28,7 +28,10 @@
     "【build.04 新增】跟随上游 28f68d40：邮件地址解析优先使用管理员配置的 SITE_URL（ours 设置页有该键但此前从未读取，反代/内网场景邮件里是内网地址）",
     "【build.04 判定不跟随】8007e253 认证加固（1517 行/26 文件）：ours 已有 login_guard（失败锁定存 Reader.extra，跨进程共享、无需 ALTER TABLE）+ login_guard.secure_equal 常量时间比较，优于上游内存级限流；上游还引入 auth_version 列与 bcrypt$ 密码格式迁移，风险大于收益",
     "【build.04 判定不跟随】书栈收书稳定性（9bd54276/e346cf86）：上游修复依赖 _run_daily_loop/_daily_check_once/scoped_session/request_with_retry 等结构，ours 是定制简化版循环，无对应挂点；非「有自有实现所以不跟随」",
-    "【build.04 判定不跟随】v4.8.1 其余为新功能（新用户默认权限逐项勾选、批量分配权限、减少动态效果）与配套 UI，ours 的 app/dist 为定制构建，不跟随"
+    "【build.04 判定不跟随】v4.8.1 其余为新功能（新用户默认权限逐项勾选、批量分配权限、减少动态效果）与配套 UI，ours 的 app/dist 为定制构建，不跟随",
+    "【4.9.0-build.03 修复】登录页正确密码提交抛 NameError(verified)：跟随上游时合入了 user.verify_password/verified.needs_upgrade/user.upgrade_password 调用但 Reader 未定义方法、SignIn 未赋值 verified；Reader 补齐 verify_password/upgrade_password（兼容 bcrypt 与旧 sha256），SignIn 统一 verified = user.verify_password(password)，保留 login_guard 与 audit_auth",
+    "【4.9.0-build.03 修复】/opds2/nav/... 返回 500：opds2.apply_pagination 读取 Offsets.total/Offsets.page_size，但 OPDS 1.2 的 Offsets 类无这两个属性；Offsets.__init__ 补齐，纯新增属性不影响 1.2",
+    "【4.9.0-build.03 防复发】verify-build02.py 新增 6.6 运行时方法/属性契约四守卫（Reader 两方法、真实 Offsets 两属性、verified 先赋值后使用），契约检查 62 → 71 项"
   ],
   "requires_dist": true,
   "hotfixable": false,
@@ -65,7 +68,7 @@
   "deploy_commands": [
     "cd /volume1/docker/audiobook && git pull",
     "sh scripts/repack-delivery.sh        # 在带 Docker 的 WSL2/NAS 执行，生成 build.04 离线包",
-    "cd ../delivery-4.9.0-build.02 && bash onekey-install.sh",
+    "cd ../delivery-4.9.0-build.03 && bash onekey-install.sh",
     "sh verify-production-build02.sh     # 生产验收（默认版本已同步 build.04）"
   ]
 }

@@ -571,7 +571,11 @@ class SignIn(BaseHandler):
             }
         if not user:
             return {"err": "params.invalid", "msg": _("用户名或密码错误")}
-        if not login_guard.secure_equal(user.get_secure_password(password), user.password):
+        # 【4.9.0-build.03 修复】上游合并留下了未赋值的 verified.needs_upgrade，
+        # 导致任何正确密码登录都抛 NameError 500。统一走 Reader.verify_password()，
+        # 与 UserUpdate 的 verified.ok 口径一致，并保留本地失败锁定计数。
+        verified = user.verify_password(password)
+        if not verified.ok:
             login_guard.record_result(user, ok=False)
             return {"err": "params.invalid", "msg": _("用户名或密码错误")}
         if not user.is_active():

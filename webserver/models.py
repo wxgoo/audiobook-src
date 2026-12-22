@@ -441,6 +441,25 @@ class Reader(Base, SQLAlchemyMixin):
         self.salt = mksalt()
         self.password = self.get_secure_password(raw_password)
 
+    def verify_password(self, raw_password):
+        # 【跟随上游 4.9.0】返回 PasswordVerifyResult(ok, needs_upgrade)。
+        # 兼容三种历史格式：bcrypt$<cost>$<hash>、salt=__bcrypt__ 的标准 bcrypt、
+        # 以及本地 sha256(salt+sha256(pwd))。函数内延迟导入避免循环引用。
+        from webserver.base.auth_security import verify_password
+        return verify_password(raw_password, self.password, self.salt)
+
+    def upgrade_password(self, raw_password):
+        # 登录成功后把旧 sha256 哈希无损升级为 bcrypt；写成标准 b$ 格式，
+        # 与 get_secure_password() 的 __bcrypt__ 分支保持一致。
+        from webserver.base.auth_security import password_rounds
+        encoded = bcrypt.hashpw(
+            raw_password.encode("UTF-8")[:72],
+            bcrypt.gensalt(rounds=password_rounds()),
+        ).decode("UTF-8")
+        self.salt = "__bcrypt__"
+        self.password = encoded
+        self.save()
+
     def init_avatar(self, social_user):
         anyone = "http://tva1.sinaimg.cn/default/images/default_avatar_male_50.gif"
         url = social_user.extra_data.get("profile_image_url", anyone)

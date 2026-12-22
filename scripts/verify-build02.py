@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""4.9.0-build.02 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
+"""4.9.0-build.03 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
 
 用途：
   1) 打包机 / NAS / 容器里都能直接跑：python3 scripts/verify-build02.py
@@ -243,7 +243,7 @@ expect("有下一页时含 next",
            _FakeSelf(), "/opds2/nav/a", Off(23, 10, 0, -10, 10), "/opds2")))
 
 print("=== 6.5 内部模块引用完整性（防「使用处合入、定义处丢失」） ===")
-# 4.9.0-build.02 事故：user.py 引用了 webserver.base.auth_security 的 3 个符号，
+# 4.9.0-build.03 事故：user.py 引用了 webserver.base.auth_security 的 3 个符号，
 # 但模块本身从未合入，tornado import 阶段崩溃、反复重启，nginx 502。
 # 契约自测此前只测函数逻辑，没测「被引用的模块是否存在」，故漏网。
 # 这里做静态扫描：所有 from webserver.X import / import webserver.X 的 X，
@@ -299,6 +299,60 @@ for _sym, _f in _missing_const_symbols.items():
 if _missing_refs:
     for _f, _m in _missing_refs[:10]:
         print("    MISSING %s <- %s" % (_m, _f))
+
+print("=== 6.6 运行时方法/属性契约（防「静态全过、运行时 500」） ===")
+# 4.9.0-build.03 事故复盘：上一版 62 项静态契约全过，但 NAS 上登录抛
+# NameError: name verified is not defined，/opds2/nav/... 抛 500。
+# 原因分别是：合并进来了 user.verify_password()/user.upgrade_password() 调用
+# 却没给 Reader 定义方法；以及 opds2.apply_pagination() 用了 Offsets.total /
+# Offsets.page_size，而真实 Offsets 类只有 offset/next_offset 等属性。
+# 前一轮守卫只检查「模块存在」「constants 符号存在」，这两类「对象方法/属性」
+# 漏检，故补本节。注意：分页函数测试用的是带 total/page_size 的 Fake Off，
+# 必须额外校验真实类，不能只靠 Fake。
+
+def _class_node(rel, cls_name):
+    tree = ast.parse(source(rel), filename=rel)
+    cls = next((n for n in ast.walk(tree)
+                if isinstance(n, ast.ClassDef) and n.name == cls_name), None)
+    assert cls is not None, "%s: 找不到类 %s" % (rel, cls_name)
+    return cls
+
+_reader_methods = {
+    n.name for n in _class_node("webserver/models.py", "Reader").body
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+}
+for _m in ("verify_password", "upgrade_password"):
+    expect("Reader.%s 存在（user.py 登录/改密调用）" % _m, _m in _reader_methods)
+
+_offsets_init = next(
+    (n for n in _class_node("webserver/handlers/opds.py", "Offsets").body
+     if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
+assert _offsets_init is not None
+_offsets_attrs = {
+    n.attr for n in ast.walk(_offsets_init)
+    if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+    and n.value.id == "self" and isinstance(n.ctx, ast.Store)
+}
+expect("真实 Offsets 类含 total/page_size（apply_pagination 依赖）",
+       {"total", "page_size"}.issubset(_offsets_attrs))
+
+_signin = _class_node("webserver/handlers/user.py", "SignIn")
+_post = next((n for n in _signin.body
+              if isinstance(n, ast.FunctionDef) and n.name == "post"), None)
+assert _post is not None
+_verified_nodes = sorted(
+    (n for n in ast.walk(_post) if isinstance(n, ast.Name) and n.id == "verified"),
+    key=lambda n: (n.lineno, n.col_offset),
+)
+_assigned_verified = False
+_verified_ok = True
+for _n in _verified_nodes:
+    if isinstance(_n.ctx, ast.Store):
+        _assigned_verified = True
+    elif isinstance(_n.ctx, ast.Load) and not _assigned_verified:
+        _verified_ok = False
+expect("SignIn.post 中 verified 先赋值后使用（防登录 NameError 500）",
+       bool(_verified_nodes) and _verified_ok)
 
 print("=== 6. 版本与引用一致性 ===")
 ver = re.search(r'^VERSION = "([^"]+)"', source("webserver/version.py"), re.M).group(1)

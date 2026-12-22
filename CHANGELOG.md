@@ -3,13 +3,40 @@
 > 本文件是项目的**唯一历史与排障档案**：逐版变更、修复原因与验证方式在正文（按修订号倒序），
 > 历史排错文档的完整证据链在文末「附录：排障实录」。当前安装方式与功能见 [`README.md`](README.md)。
 
-本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.9.0-build.02`**。
+本项目的版本号规则：**`<上游 mybooks tag>-build.<自建构建号>`**，当前版本 **`4.9.0-build.03`**。
 上游基线：mybooks tag `4.9.0`（2026-12-19，commit `b58c0bc`）。
-包名与运行期版本同值：`4.9.0-build.02`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
+包名与运行期版本同值：`4.9.0-build.03`；**`-build.N` 是同一上游基线上的第 N 次本地构建**，
 上游正式发新 tag 且我们按主题合入后，基线段跟上游走、构建号从 1 重新起算。
 
 > 下方「发布标签（别拉错）」一段是 r27 时代（4.6.0 基线）的历史提示，仅作归档，
-> 当前交付点请看最新的 `4.9.0-build.02` 及 `master`。
+> 当前交付点请看最新的 `4.9.0-build.03` 及 `master`。
+
+## 4.9.0-build.03（2026-12-22）—— 修复登录 500 与 OPDS2 分页 500
+
+- **现场**：build.02 部署到 NAS 后契约自测 62 项全过、`/opds2/` 根 feed 200，
+  但登录页提交正确用户名密码弹 `Exception: NameError: name 'verified' is not defined`，
+  生产验收第 2 项 `GET /opds2/nav/4f6e6577657374` 返回 500。
+- **根因 1（登录）**：`e47594d` 跟随上游 4.9.0 时合入了
+  `user.verify_password(p0)` / `verified.needs_upgrade` / `user.upgrade_password(password)`，
+  但本地 `Reader` 模型没有这三个方法，`SignIn.post()` 里的 `verified` 也从未赋值。
+  `build.02` 补的是 `auth_security` 模块存在性，没覆盖「对象方法存在」与
+  「函数内变量先赋值后使用」，故守卫全过而运行时崩溃。
+- **修复 1**：`Reader` 新增 `verify_password()`（返回 `PasswordVerifyResult(ok, needs_upgrade)`，
+  兼容 bcrypt$ / __bcrypt__ / 旧 sha256 三种格式）与 `upgrade_password()`（登录成功后
+  无损升级为 bcrypt，写成标准 `$2b$` 格式与 `get_secure_password()` 一致）；
+  `SignIn.post()` 改为 `verified = user.verify_password(password)` 并沿用 `verified.ok`
+  与 `login_guard` 失败计数。保留上游 audit_auth / 限流增强。
+- **根因 2（分页）**：`opds2.apply_pagination()` 读取 `Offsets.total` / `Offsets.page_size`，
+  而复用的 OPDS 1.2 `Offsets` 类只有 `offset/next_offset/slice_upper_bound` 等属性。
+  根 feed 不走分页所以 200，任何 `/opds2/nav/...` 一进分页就 500。
+- **修复 2**：`Offsets.__init__` 补 `self.total = total` / `self.page_size = delta`，
+  纯新增属性，对 OPDS 1.2 无副作用。
+- **防复发**：`scripts/verify-build02.py` 新增「6.6 运行时方法/属性契约」四守卫——
+  `Reader.verify_password` / `Reader.upgrade_password` 存在、真实 `Offsets` 含
+  `total/page_size`（不能用带属性的 Fake 代替）、`SignIn.post` 中 `verified`
+  必须先赋值后使用（按 AST 行号排序）。契约检查 62 → 71 项。
+- **验收**：本地镜像内 `verify-production-build02.sh` 全过（含 `/opds2/nav/...` 200
+  与登录接口 200），sha256 全过。
 
 ## 4.9.0-build.02（2026-12-22）—— 紧急修复 tornado 启动崩溃
 

@@ -69,6 +69,10 @@ class Offsets(object):
     "Calculate offsets for a paginated view"
 
     def __init__(self, offset, delta, total):
+        # 【4.9.0-build.03】OPDS 2.0 的 metadata 分页字段需要这两个属性；
+        # 旧 OPDS 1.2 只用下面的 offset/next_offset，新增属性对 1.2 无副作用。
+        self.total = total
+        self.page_size = delta
         if offset < 0:
             offset = 0
         if offset >= total:
