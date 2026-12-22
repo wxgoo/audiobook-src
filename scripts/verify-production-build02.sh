@@ -141,6 +141,23 @@ IN_MF=$(docker exec "$CONTAINER" \
         python3 -c "import json;print(json.load(open('/var/www/mybooks/update/manifest.json',encoding='utf-8'))['revision'])" 2>/dev/null || true)
 if [ "$IN_MF" = "$VER" ]; then ok "容器内 manifest.revision = $VER"
 else bad "容器内 manifest.revision=${IN_MF:-读不到}，期望 $VER"; fi
+# 【build.02 事故守卫】tornado 必须稳定 RUNNING。
+# build.01 现场 tornado 因 import 崩溃反复 STARTING→exit 1，nginx 502，
+# 但版本/manifest/nginx 段三项全过，验收脚本一度给出的 503 让人误判为开关问题。
+# 这里直接读 supervisorctl，连续两次采样都 RUNNING 才算通过，并带上 uptime。
+TORTO_STABLE=0
+for _sample in 1 2; do
+    _tstate=$(docker exec "$CONTAINER" supervisorctl status 2>/dev/null \
+              | awk '$1=="mybooks:tornado"{print $2}')
+    [ "$_tstate" = "RUNNING" ] || break
+    TORTO_STABLE=$_sample
+    [ "$_sample" -eq 1 ] && sleep 3
+done
+if [ "$TORTO_STABLE" -eq 2 ]; then ok "mybooks:tornado 稳定 RUNNING（两次采样）"
+else
+    bad "mybooks:tornado 未稳定运行（状态=${_tstate:-读不到}）——多半 import 崩溃，执行: docker logs --tail 60 $CONTAINER | grep -A20 ERROR"
+fi
+
 NGINX_SEG=$(docker exec "$CONTAINER" \
             sh -c 'grep -c "location ~ \^/opds2/" /etc/nginx/conf.d/mybooks.conf' 2>/dev/null || true)
 if [ "${NGINX_SEG:-0}" -ge 1 ]; then ok "镜像内 nginx 含 /opds2/ 专用段（透传 Cache-Control）"
