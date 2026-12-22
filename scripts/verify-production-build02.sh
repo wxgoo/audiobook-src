@@ -45,11 +45,32 @@ fetch() {  # fetch <url> <headers_file> <body_file> → stdout: http_code
 
 printf 'BASE_URL=%s  CONTAINER=%s  VER=%s\n' "$BASE_URL" "$CONTAINER" "$VER"
 
+# ---------- 0. 等待 tornado 真正就绪（防冷启动窗口误报 502） ----------
+# 4.9.0-build.03 NAS 现场：换镜像后容器冷启动，nginx 先起来、tornado 还要
+# 约 12 秒才监听 8000（STARTUP-TIMING total_ms）。验收脚本若在启动窗口内
+# 发 /opds2/，nginx 会返回 502，而跑到第 3 步时 tornado 已 RUNNING，
+# 报出「502 但 tornado RUNNING」的自相矛盾结果。这里先轮询容器内直连
+# 8000（绕过 nginx），拿到 200 再继续，最多等 90 秒。
+step "0/6  等待 tornado 就绪（容器内直连 8000，防冷启动 502）"
+READY=0
+for _i in $(seq 1 45); do
+    _c=$(docker exec "$CONTAINER" sh -c \
+         'curl -sS -o /dev/null -w "%{http_code}" --max-time 5 http://127.0.0.1:8000/opds2/' \
+         2>/dev/null || echo 000)
+    if [ "$_c" = "200" ]; then READY=1; break; fi
+    sleep 2
+done
+if [ "$READY" -eq 1 ]; then
+    ok "tornado 已就绪（第 ${_i} 次探测，直连 8000 = 200）"
+else
+    bad "等待 90s 后 tornado 直连仍非 200（最后 $_c）——查 docker logs 是否 import 崩溃"
+fi
+
 # ---------- 1. /opds2 根 feed：响应头与结构 ----------
-step "1/5  /opds2 响应头（Cache-Control / Content-Type）"
+step "1/6  /opds2 响应头（Cache-Control / Content-Type）"
 CODE=$(fetch "$BASE_URL/opds2/" "$TMP/root.h" "$TMP/root.json" 2>/dev/null) || CODE="000"
 if [ "$CODE" != "200" ]; then
-    bad "GET /opds2/ 返回 $CODE（期望 200）。若 401/403：填 OPDS_AUTH='user:pass'；若 404：确认已整包换镜像且设置页开启 OPDS 服务"
+    bad "GET /opds2/ 返回 $CODE（期望 200）。若 502：多为 tornado 冷启动窗口（本脚本 0/6 已等 90s，仍失败则查 docker logs）；若 401/403：填 OPDS_AUTH='user:pass'；若 404：确认已整包换镜像且设置页开启 OPDS 服务"
 else
     if python3 - "$TMP/root.h" "$TMP/root.json" <<'PY'
 import json, sys
@@ -79,7 +100,7 @@ PY
 fi
 
 # ---------- 2. 分页 feed：metadata 三字段 + last offset ----------
-step "2/5  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
+step "2/6  metadata 分页字段（numberOfItems / itemsPerPage / currentPage）"
 if [ -z "$FEED_PATH" ] && [ -f "$TMP/root.json" ]; then
     FEED_PATH=$(python3 - "$TMP/root.json" "$BASE_URL" <<'PY'
 import json, sys
@@ -132,7 +153,7 @@ PY
 fi
 
 # ---------- 3. 容器内版本与发布清单 ----------
-step "3/5  容器内运行期版本与发布清单"
+step "3/6  容器内运行期版本与发布清单"
 IN_IMG=$(docker exec "$CONTAINER" \
          sh -c 'sed -n "s/^VERSION = \"\(.*\)\"/\1/p" /var/www/mybooks/webserver/version.py' 2>/dev/null || true)
 if [ "$IN_IMG" = "$VER" ]; then ok "镜像内 version.py = $VER"
@@ -164,7 +185,7 @@ if [ "${NGINX_SEG:-0}" -ge 1 ]; then ok "镜像内 nginx 含 /opds2/ 专用段�
 else bad "镜像内 nginx 缺 /opds2/ 专用段，Cache-Control 会被 expires 盖掉（须整包换镜像）"; fi
 
 # ---------- 4. 容器内契约自测 ----------
-step "4/5  容器内代码级契约自测（verify-build02.py）"
+step "4/6  容器内代码级契约自测（verify-build02.py）"
 # 交付目录里没有源码树，契约脚本由 repack-delivery.sh 随包拷到脚本同目录；
 # 在源码仓库里直接跑时则用 scripts/verify-build02.py。
 CONTRACT=""
@@ -183,7 +204,7 @@ else
 fi
 
 # ---------- 5. 登录接口冒烟（提供凭据时执行） ----------
-step "5/5  登录接口冒烟（POST /api/user/sign_in）"
+step "5/6  登录接口冒烟（POST /api/user/sign_in）"
 # build.03 事故：正确密码登录抛 NameError(verified)，但前 4 步全过。
 # 静态契约已守卫 verified/Reader 方法，这里再做一次真实 HTTP 冒烟；
 #  NAS 上有可用账号时设置 LOGIN_USER / LOGIN_PASS 即可启用。
