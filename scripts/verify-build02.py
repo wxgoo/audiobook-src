@@ -271,6 +271,31 @@ for _py in (REPO / "webserver").rglob("*.py"):
                 _missing_refs.append((str(_py.relative_to(REPO)), _m))
 expect("webserver 内部模块引用全部有定义（扫描 %d 处）" % _checked_refs,
        not _missing_refs)
+
+# 符号级检查：build.02 现场第二个 bug 是 baidu_pan_open.py 引用了
+# constants.BAIDU_PAN_CREDENTIAL_KEYS，但常量没合入（模块存在、符号缺失）。
+_constants_tree = ast.parse(source("webserver/constants.py"))
+_constants_names = set()
+for _n in ast.walk(_constants_tree):
+    if isinstance(_n, (ast.Assign, ast.AnnAssign)):
+        _targets = _n.targets if isinstance(_n, ast.Assign) else [_n.target]
+        for _t in _targets:
+            if isinstance(_t, ast.Name):
+                _constants_names.add(_t.id)
+_missing_const_symbols = {}
+for _py in (REPO / "webserver").rglob("*.py"):
+    try:
+        _tree = ast.parse(_py.read_text(encoding="utf-8"), filename=str(_py))
+    except (SyntaxError, UnicodeDecodeError):
+        continue
+    for _n in ast.walk(_tree):
+        if (isinstance(_n, ast.Attribute) and isinstance(_n.value, ast.Name)
+                and _n.value.id == "constants" and _n.attr not in _constants_names):
+            _missing_const_symbols.setdefault(_n.attr, str(_py.relative_to(REPO)))
+expect("constants.* 符号引用全部有定义（缺失 %d 个）" % len(_missing_const_symbols),
+       not _missing_const_symbols)
+for _sym, _f in _missing_const_symbols.items():
+    print("    MISSING constants.%s <- %s" % (_sym, _f))
 if _missing_refs:
     for _f, _m in _missing_refs[:10]:
         print("    MISSING %s <- %s" % (_m, _f))
