@@ -535,7 +535,9 @@ fi
 
 # ============ 7. 启动 + 健康检查 ============
 step "7/7 启动并健康检查"
-run docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d
+# --force-recreate：升级到新镜像 tag 后必须强制重建容器，否则 compose 因配置 Hash 未变
+# 而复用旧容器，导致运行的仍是旧镜像（历史上 build.10/build.11 版本不一致的根因）。
+run docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --force-recreate
 if [ "$DRY" = 1 ]; then
   run docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" ps
 else
