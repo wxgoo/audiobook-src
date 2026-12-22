@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """版本锁（防反弹）回归测试。
 
-背景：本 fork 把运行期版本统一为 `<上游已发布 tag>-build.<N>`（当前 4.9.0-build.01）。
+背景：本 fork 把运行期版本统一为 `<上游已发布 tag>-build.<N>`（当前 4.9.0-build.02）。
 基线段只允许上游真实发布的 tag；本 fork 早前自定义的 `4.8.1~4.8.3` 封存号段已全部作废，
 上游现已正式发布 4.8.1 / 4.8.2，二者均为合法基线。这里的用例把这条约定钉死：任何
 回退（写回更旧 tag、写回裸 tag、写入未发布的号段）、被构建参数顶成空串、
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKER = ROOT / "scripts" / "check-version-lock.py"
-LOCK = "4.9.0-build.01"
+LOCK = "4.9.0-build.02"
 FILES = [
     "webserver/version.py",
     "docker-compose.yml",

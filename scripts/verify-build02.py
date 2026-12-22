@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""4.9.0-build.01 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
+"""4.9.0-build.02 契约验证（纯标准库，无 tornado/jinja2/pytest 依赖）。
 
 用途：
   1) 打包机 / NAS / 容器里都能直接跑：python3 scripts/verify-build02.py
@@ -241,6 +241,39 @@ expect("分页 links 含 start/up/self/first/last",
 expect("有下一页时含 next",
        any(l["rel"] == "next" for l in pagination_links(
            _FakeSelf(), "/opds2/nav/a", Off(23, 10, 0, -10, 10), "/opds2")))
+
+print("=== 6.5 内部模块引用完整性（防「使用处合入、定义处丢失」） ===")
+# 4.9.0-build.02 事故：user.py 引用了 webserver.base.auth_security 的 3 个符号，
+# 但模块本身从未合入，tornado import 阶段崩溃、反复重启，nginx 502。
+# 契约自测此前只测函数逻辑，没测「被引用的模块是否存在」，故漏网。
+# 这里做静态扫描：所有 from webserver.X import / import webserver.X 的 X，
+# 必须能在仓库里找到对应 .py 文件或目录（namespace package 也算存在）。
+def _module_present(name):
+    rel = Path(name.replace(".", "/"))
+    return (REPO / rel).with_suffix(".py").is_file() or (REPO / rel).is_dir()
+
+_missing_refs = []
+_checked_refs = 0
+for _py in (REPO / "webserver").rglob("*.py"):
+    try:
+        _tree = ast.parse(_py.read_text(encoding="utf-8"), filename=str(_py))
+    except (SyntaxError, UnicodeDecodeError):
+        continue
+    for _n in ast.walk(_tree):
+        _mods = []
+        if isinstance(_n, ast.ImportFrom) and _n.module and _n.module.startswith("webserver"):
+            _mods.append(_n.module)
+        elif isinstance(_n, ast.Import):
+            _mods += [a.name for a in _n.names if a.name.startswith("webserver")]
+        for _m in _mods:
+            _checked_refs += 1
+            if not _module_present(_m):
+                _missing_refs.append((str(_py.relative_to(REPO)), _m))
+expect("webserver 内部模块引用全部有定义（扫描 %d 处）" % _checked_refs,
+       not _missing_refs)
+if _missing_refs:
+    for _f, _m in _missing_refs[:10]:
+        print("    MISSING %s <- %s" % (_m, _f))
 
 print("=== 6. 版本与引用一致性 ===")
 ver = re.search(r'^VERSION = "([^"]+)"', source("webserver/version.py"), re.M).group(1)
