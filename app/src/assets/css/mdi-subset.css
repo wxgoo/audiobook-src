@@ -54,6 +54,10 @@
   content: "\F0B58";
 }
 
+.mdi-account-key::before {
+  content: "\F000B";
+}
+
 .mdi-account-multiple::before {
   content: "\F000E";
 }
@@ -256,6 +260,14 @@
 
 .mdi-bookshelf::before {
   content: "\F125F";
+}
+
+.mdi-bottle-tonic-outline::before {
+  content: "\F112F";
+}
+
+.mdi-bottle-tonic-plus-outline::before {
+  content: "\F1131";
 }
 
 .mdi-broom::before {
@@ -794,6 +806,10 @@
   content: "\F0BA6";
 }
 
+.mdi-hexagram::before {
+  content: "\F0AC9";
+}
+
 .mdi-hexagram-outline::before {
   content: "\F0ACA";
 }
@@ -880,6 +896,10 @@
 
 .mdi-lock::before {
   content: "\F033E";
+}
+
+.mdi-lock-check::before {
+  content: "\F139A";
 }
 
 .mdi-lock-open-outline::before {

@@ -1078,6 +1078,7 @@ export default {
 }
 .age-unset:active {
     background-color: rgba(128, 128, 128, 0.3);
+}
 .user-search-field {
     max-width: 260px;
     min-width: 200px;
